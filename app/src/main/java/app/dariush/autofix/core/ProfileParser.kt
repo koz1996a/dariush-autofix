@@ -49,7 +49,7 @@ object ProfileParser {
         return try {
             val uri = URI(input)
             val scheme = uri.scheme?.lowercase()
-            if (scheme in supportedSchemes && !uri.host.isNullOrBlank()) {
+            if (scheme != null && scheme in supportedSchemes && !uri.host.isNullOrBlank()) {
                 ProfileInspection(
                     true, scheme,
                     "Recognized $scheme URI syntax. Full protocol validation and connection tests are pending."
