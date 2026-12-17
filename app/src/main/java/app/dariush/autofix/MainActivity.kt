@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.widget.ScrollView
 import android.text.InputType
 import app.dariush.autofix.diagnostics.ProxyHttpsProbe
+import app.dariush.autofix.vpn.DariushVpnService
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -22,6 +23,7 @@ import app.dariush.autofix.core.SingBoxConfigValidator
 class MainActivity : Activity() {
     private lateinit var vpnStatus: TextView
     private lateinit var profileInput: EditText
+    private var pendingVpnConfig: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,6 +41,18 @@ class MainActivity : Activity() {
         root.addView(Button(this).apply {
             text = "Grant Android VPN permission"
             setOnClickListener { requestVpnPermission() }
+        })
+
+        root.addView(Button(this).apply {
+            text = "Start full-device VPN (sing-box JSON)"
+            setOnClickListener { startFullDeviceVpn() }
+        })
+        root.addView(Button(this).apply {
+            text = "Stop VPN"
+            setOnClickListener {
+                startService(Intent(this@MainActivity, DariushVpnService::class.java).setAction(DariushVpnService.ACTION_STOP))
+                vpnStatus.text = "VPN stop requested."
+            }
         })
         root.addView(TextView(this).apply {
             text = "Paste profile links, subscription content, or an HTTPS subscription URL."
@@ -234,11 +248,51 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_VPN_PERMISSION) {
-            vpnStatus.text = if (resultCode == RESULT_OK) {
-                "VPN permission granted. No tunnel is started until the engine is integrated."
+            if (resultCode == RESULT_OK) {
+                vpnStatus.text = "VPN permission granted."
+                startPendingVpn()
             } else {
-                "VPN permission was not granted. No connection has been started."
+                pendingVpnConfig = null
+                vpnStatus.text = "VPN permission was not granted. No connection has been started."
             }
+        }
+    }
+
+    private fun startFullDeviceVpn() {
+        val result = app.dariush.autofix.core.FullTunnelPolicy.apply(profileInput.text.toString())
+        if (!result.applied || result.config == null) {
+            vpnStatus.text = result.safeMessage
+            return
+        }
+        pendingVpnConfig = result.config
+        val permissionIntent = VpnService.prepare(this)
+        if (permissionIntent == null) {
+            startPendingVpn()
+        } else {
+            @Suppress("DEPRECATION")
+            startActivityForResult(permissionIntent, REQUEST_VPN_PERMISSION)
+        }
+    }
+
+    private fun startPendingVpn() {
+        val config = pendingVpnConfig ?: run {
+            vpnStatus.text = "No validated sing-box configuration is waiting to start."
+            return
+        }
+        val intent = Intent(this, DariushVpnService::class.java)
+            .setAction(DariushVpnService.ACTION_START)
+            .putExtra(DariushVpnService.EXTRA_CONFIG, config)
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+            vpnStatus.text = "VPN engine startup requested. The notification will report whether the engine starts; connectivity is not yet verified."
+        } catch (_: Exception) {
+            vpnStatus.text = "Android could not start the VPN service."
+        } finally {
+            pendingVpnConfig = null
         }
     }
 
