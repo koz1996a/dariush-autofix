@@ -29,3 +29,15 @@ The reviewed libbox Android repository declares GPL-3.0. Before shipping or dist
 ## Decision status
 
 Not yet locked. The first implementation milestone is to inspect the exact libbox API and its source/release provenance, then make the license decision explicit. Xray support can be added later as a separate adapter if it offers a maintainable Android integration path.
+
+
+## Pinned candidate release reviewed
+
+- Candidate: `singbox-android/libbox`
+- Release: `1.14.9` (published 2026-12-14)
+- Android artifact: `libbox.aar`
+- Upstream release asset SHA-256: `762fc56f5be9664cdd7783ce9296d2452c74d4cb3619f93abf3801f4b091dbac`
+- Artifact size: 119,869,771 bytes
+- Repository license file: GNU GPL version 3.
+
+The release is recent and provides an Android AAR, but the artifact is large and the project must not consume it until the license decision and reproducible dependency verification are completed. The hash above is recorded for integrity verification if the artifact is later integrated. Do not copy the AAR into this repository.
