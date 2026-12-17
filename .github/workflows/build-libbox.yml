@@ -106,6 +106,13 @@ jobs:
             echo "jdk_version=17"
           } > BUILD-METADATA.txt
 
+      - name: Inspect generated Android API
+        working-directory: sing-box
+        run: |
+          unzip -p libbox.aar classes.jar > /tmp/libbox-classes.jar
+          javap -classpath /tmp/libbox-classes.jar io.nekohasekai.libbox.Libbox
+          javap -classpath /tmp/libbox-classes.jar io.nekohasekai.libbox.NetworkInterface
+
       - name: Upload generated AARs and provenance
         uses: actions/upload-artifact@v4
         with:
