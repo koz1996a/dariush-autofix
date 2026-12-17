@@ -23,7 +23,6 @@ import io.nekohasekai.libbox.InterfaceTypeOther
 import app.dariush.autofix.core.LibboxRuntime
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Proxy
-import java.net.Inet6Address
 import java.net.NetworkInterface as JavaNetworkInterface
 
 /**
@@ -243,10 +242,7 @@ class DariushVpnService : VpnService() {
             }.getOrDefault(0)
             val addresses = runCatching {
                 physical.interfaceAddresses.map { item ->
-                    val host = if (item.address is Inet6Address) {
-                        Inet6Address.getByAddress(item.address.address).hostAddress
-                    } else item.address.hostAddress
-                    "$host/${item.networkPrefixLength}"
+                    "${item.address.hostAddress}/${item.networkPrefixLength}"
                 }
             }.getOrDefault(emptyList())
             val dns = properties.dnsServers.mapNotNull { it.hostAddress }
