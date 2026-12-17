@@ -42,3 +42,49 @@ The existing local-proxy YouTube probe remains a proxy test, not a VPN-routing t
 ## Next implementation gate
 
 Before writing a concrete adapter, obtain and inspect the exact generated AAR/API for the pinned upstream tag. Then implement the smallest supported platform interface needed by Dariush, rather than copying the full upstream client (which has unrelated UI, storage, root, and vendor integrations). Keep upstream notices and GPL-3.0-or-later source/build obligations with any distributed derivative.
+
+## Exact generated API verified from the repository's own CI artifact
+
+The AAR used by the successful Android CI run was downloaded from the repository's
+`libbox-android-v1.14.9` workflow artifact and its embedded `classes.jar` was
+inspected with `javap`. This confirms the API against the exact binary used by
+the build, rather than relying only on documentation or guessed method names.
+
+Artifact provenance:
+- sing-box tag: `v1.14.9`
+- sing-box source commit: `45705f2fd5aaece9b64ee55802b5ec04e658c6a0`
+- Go: `go1.26.0`
+- Android NDK: `28.0.13004108`
+- JDK: `17`
+- SHA-256 `libbox.aar`: `2c3474bf941f207bee8a3e649fc9f604f540191de3ef1a31a0c82f216804ee0c`
+- SHA-256 `libbox-legacy.aar`: `71a0952e18473229846adf2844bb65a2d996f4ee202a6af4545713df08e6e651`
+
+Verified entry points:
+- `Libbox.setup(SetupOptions)`
+- `Libbox.newCommandServer(CommandServerHandler, PlatformInterface)`
+- `CommandServer.start()`
+- `CommandServer.startOrReloadService(String, OverrideOptions)`
+- `CommandServer.closeService()` and `CommandServer.close()`
+- `PlatformInterface.openTun(TunOptions)`
+- `PlatformInterface.autoDetectInterfaceControl(int)`
+
+The generated `PlatformInterface` also requires explicit implementations for
+interface enumeration, default-interface monitoring, notifications, DNS cache,
+connection-owner lookup, and the optional shell/bridge/Wi-Fi capabilities. A
+minimal Dariush implementation must deliberately return safe unsupported values
+or implement each capability; it must not omit interface methods or assume
+that `VpnService.Builder.establish()` alone creates a working sing-box service.
+
+The generated `TunOptions` exposes IPv4/IPv6 addresses, routes, DNS servers,
+MTU, package include/exclude lists, and HTTP proxy settings. The Android service
+must translate these options, retain the established `ParcelFileDescriptor`,
+return its fd, and close the descriptor on every failure and stop path.
+
+## Current implementation boundary after this audit
+
+This audit is a preparation milestone only. The app still has no concrete
+`PlatformInterface`, no `CommandServer` lifecycle, no profile-to-sing-box
+configuration conversion, and no established TUN. The TCP endpoint check added
+in the current feature branch must not be presented as a VPN test. The next
+implementation must add those pieces in separate testable steps and verify
+real traffic on an Android device before claiming VPN support.
