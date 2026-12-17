@@ -3,7 +3,7 @@ name: Build official sing-box libbox AAR
 on:
   workflow_dispatch:
   push:
-    branches: ["develop/**"]
+    branches: ["develop/**", "feature/full-device-vpn-foundation"]
     paths:
       - ".github/workflows/build-libbox.yml"
 
