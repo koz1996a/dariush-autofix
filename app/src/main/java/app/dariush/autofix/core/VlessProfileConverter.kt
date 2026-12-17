@@ -14,12 +14,15 @@ object VlessProfileConverter {
     data class Result(val success: Boolean, val config: String? = null, val safeMessage: String)
 
     fun convert(raw: String): Result {
-        val input = raw.trim()
+        // Clipboard managers and chat apps sometimes wrap a URI across lines or
+        // insert spaces. VLESS URI syntax does not permit literal whitespace, so
+        // remove formatting whitespace before parsing; percent-encoded data stays intact.
+        val input = raw.filterNot { it.isWhitespace() }
         if (!input.startsWith("vless://", ignoreCase = true)) {
             return Result(false, safeMessage = "A VLESS URI is required.")
         }
-        if (input.any { it.isWhitespace() }) {
-            return Result(false, safeMessage = "The VLESS link contains spaces or line breaks. Copy the complete link again.")
+        if (input.length > MAX_URI_LENGTH) {
+            return Result(false, safeMessage = "The VLESS link is too long to process safely.")
         }
         return try {
             val uri = URI(input)
@@ -133,5 +136,6 @@ object VlessProfileConverter {
     private fun decode(value: String): String =
         URLDecoder.decode(value.replace("+", "%2B"), StandardCharsets.UTF_8.name())
 
+    private const val MAX_URI_LENGTH = 16_384
     private val UUID_PATTERN = Regex("(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 }
