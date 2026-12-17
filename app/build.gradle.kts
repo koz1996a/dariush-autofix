@@ -13,6 +13,10 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        ndk {
+            // The target Android device class is 64-bit ARM; omit unused x86 native payloads.
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     compileOptions {
