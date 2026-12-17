@@ -46,12 +46,35 @@ object EndpointProbe {
             .toList()
 
         if (entries.isEmpty()) return Report(0, 0, 0, 0, emptyList(), "هیچ پروفایلی وارد نشده است.")
-        if (entries.size > MAX_ENTRIES) {
-            return Report(entries.size, 0, 0, entries.size, emptyList(),
+
+        if (entries.size == 1 && entries.single().startsWith("https://", ignoreCase = true)) {
+            return Report(
+                1, 0, 0, 1, emptyList(),
+                "این ورودی لینک اشتراک HTTPS است، نه لینک مستقیم سرور. ابتدا «Import HTTPS subscription» را بزنید تا پروفایل‌ها دریافت شوند؛ سپس تست پورت را اجرا کنید."
+            )
+        }
+
+        // A pasted Base64 subscription is a common input format. Decode it
+        // automatically when the input is a single non-URI line.
+        var candidates = entries
+        var decodedBase64 = false
+        if (entries.size == 1 &&
+            !entries.single().contains("://") &&
+            !entries.single().startsWith("{")
+        ) {
+            val decoded = SubscriptionDecoder.decode(entries.single())
+            if (decoded.profiles.isNotEmpty()) {
+                candidates = decoded.profiles
+                decodedBase64 = decoded.wasBase64
+            }
+        }
+
+        if (candidates.size > MAX_ENTRIES) {
+            return Report(candidates.size, 0, 0, candidates.size, emptyList(),
                 "برای جلوگیری از طولانی‌شدن تست، حداکثر $MAX_ENTRIES پروفایل را در هر نوبت وارد کنید.")
         }
 
-        val items = entries.mapIndexedNotNull { index, entry ->
+        val items = candidates.mapIndexedNotNull { index, entry ->
             val target = parseTarget(entry) ?: return@mapIndexedNotNull null
             val endpoint = "${target.host}:${target.port}"
             var elapsed: Long? = null
@@ -75,20 +98,28 @@ object EndpointProbe {
             )
         }
 
-        val skipped = entries.size - items.size
+        val skipped = candidates.size - items.size
         val reachable = items.count { it.reachable }
+        if (items.isEmpty()) {
+            return Report(
+                candidates.size, 0, 0, candidates.size, emptyList(),
+                "هیچ لینک پروفایل پشتیبانی‌شده‌ای برای تست پورت پیدا نشد. لینک‌های VLESS، VMess، Trojan و Shadowsocks را وارد کنید. اگر لینک اشتراک دارید، ابتدا آن را با دکمه دریافت اشتراک وارد کنید."
+            )
+        }
+
         val lines = items.joinToString("\n") { item ->
             val state = if (item.reachable) "قابل دسترس" else "ناموفق"
             val time = item.elapsedMs?.let { " ${it}ms" } ?: ""
             "${item.index}. ${item.protocol} — ${item.endpoint}: $state$time"
         }
         val summary = buildString {
-            append("تست TCP تمام شد: ${items.size} از ${entries.size} پروفایل قابل بررسی؛ ")
+            append("تست TCP تمام شد: ${items.size} از ${candidates.size} پروفایل قابل بررسی؛ ")
             append("$reachable سرور پورت باز/قابل دسترس داشت؛ $skipped مورد پشتیبانی نشد.")
-            if (lines.isNotEmpty()) append("\n\n").append(lines)
+            if (decodedBase64) append("\nاشتراک Base64 به‌صورت خودکار بازگشایی شد.")
+            append("\n\n").append(lines)
             append("\n\nتوجه: این فقط تست دسترسی پورت سرور است؛ اتصال VPN، رمز/کلید، TLS، سرعت تونل و یوتیوب را تأیید نمی‌کند.")
         }
-        return Report(entries.size, items.size, reachable, skipped, items, summary)
+        return Report(candidates.size, items.size, reachable, skipped, items, summary)
     }
 
     private fun parseTarget(raw: String): Target? {
