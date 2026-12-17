@@ -1,11 +1,327 @@
 package app.dariush.autofix.vpn
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Intent
+import android.net.IpPrefix
 import android.net.VpnService
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.util.Log
+import io.nekohasekai.libbox.CommandServer
+import io.nekohasekai.libbox.CommandServerHandler
+import io.nekohasekai.libbox.OverrideOptions
+import io.nekohasekai.libbox.PlatformInterface
+import java.lang.reflect.InvocationHandler
+import java.lang.reflect.Proxy
+import java.net.InetAddress
 
 /**
- * VPN lifecycle entry point. The engine adapter will own the TUN descriptor
- * and must close it deterministically when the service is stopped.
+ * Owns the Android VPN lifecycle and the sing-box command server.
  *
- * This foundation intentionally does not claim to establish a tunnel yet.
+ * The engine is only reported as running after startOrReloadService succeeds.
+ * The retained ParcelFileDescriptor is closed on every stop/error path.
  */
-class DariushVpnService : VpnService()
+class DariushVpnService : VpnService() {
+    private var tunDescriptor: ParcelFileDescriptor? = null
+    private var commandServer: CommandServer? = null
+    @Volatile private var starting = false
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> {
+                stopTunnel()
+                return START_NOT_STICKY
+            }
+            ACTION_START -> {
+                val config = intent.getStringExtra(EXTRA_CONFIG).orEmpty()
+                if (config.isBlank() || config.toByteArray(Charsets.UTF_8).size > MAX_CONFIG_BYTES) {
+                    stopWithError("Configuration is empty or exceeds the 1 MiB limit.")
+                    return START_NOT_STICKY
+                }
+                startForeground(NOTIFICATION_ID, buildNotification("Starting VPN engine…"))
+                if (!starting && commandServer == null) {
+                    starting = true
+                    Thread({ startTunnel(config) }, "Dariush-Libbox-Start").start()
+                }
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun startTunnel(config: String) {
+        try {
+            setupLibbox()
+            val platform = createPlatformInterface()
+            val handler = createCommandServerHandler()
+            val server = CommandServer(handler, platform)
+            try {
+                server.start()
+                server.startOrReloadService(config, OverrideOptions())
+            } catch (error: Throwable) {
+                runCatching { server.closeService() }
+                runCatching { server.close() }
+                throw error
+            }
+            commandServer = server
+            updateNotification("VPN engine started. Connectivity is not yet verified.")
+        } catch (error: Throwable) {
+            Log.e(TAG, "VPN engine startup failed", error)
+            closeTun()
+            stopWithError("VPN engine could not start: ${error.message ?: "unknown error"}")
+        } finally {
+            starting = false
+        }
+    }
+
+    private fun setupLibbox() {
+        val optionsClass = Class.forName("io.nekohasekai.libbox.SetupOptions")
+        val options = optionsClass.getDeclaredConstructor().newInstance()
+        fun set(name: String, type: Class<*>, value: Any) {
+            optionsClass.getMethod(name, type).invoke(options, value)
+        }
+        set("setBasePath", String::class.java, filesDir.absolutePath)
+        set("setWorkingPath", String::class.java, (getExternalFilesDir(null) ?: filesDir).absolutePath)
+        set("setTempPath", String::class.java, cacheDir.absolutePath)
+        set("setFixAndroidStack", Boolean::class.javaPrimitiveType!!, false)
+        set("setCommandServerListenPort", Int::class.javaPrimitiveType!!, 0)
+        set("setCommandServerSecret", String::class.java, "")
+        set("setLogMaxLines", Long::class.javaPrimitiveType!!, 3000L)
+        set("setDebug", Boolean::class.javaPrimitiveType!!, BuildConfig.DEBUG)
+        set("setCrashReportSource", String::class.java, "DariushAutoFix")
+        set("setAppVersion", String::class.java, "1")
+        set("setAppMarketingVersion", String::class.java, "0.1.0")
+        set("setOomKillerEnabled", Boolean::class.javaPrimitiveType!!, false)
+        set("setOomKillerDisabled", Boolean::class.javaPrimitiveType!!, false)
+        set("setOomMemoryLimit", Long::class.javaPrimitiveType!!, 0L)
+        set("setPowerReportEnabled", Boolean::class.javaPrimitiveType!!, false)
+        set("setPlatformMetadata", String::class.java,
+            """{"os":"Android","sdk":${Build.VERSION.SDK_INT},"manufacturer":"${Build.MANUFACTURER}","model":"${Build.MODEL}"}""")
+        val libbox = Class.forName("io.nekohasekai.libbox.Libbox")
+        val setup = libbox.methods.firstOrNull { it.name == "setup" && it.parameterTypes.contentEquals(arrayOf(optionsClass)) }
+            ?: error("The pinned libbox build does not expose setup(SetupOptions).")
+        setup.invoke(null, options)
+    }
+
+    private fun createPlatformInterface(): PlatformInterface {
+        val type = PlatformInterface::class.java
+        val proxy = Proxy.newProxyInstance(type.classLoader, arrayOf(type), InvocationHandler { _, method, args ->
+            when (method.name) {
+                "openTun" -> openTun(requireNotNull(args?.getOrNull(0)))
+                "autoDetectInterfaceControl" -> { protect((args?.get(0) as Number).toInt()); null }
+                "usePlatformAutoDetectInterfaceControl" -> true
+                "underNetworkExtension", "underAppStore", "includeAllNetworks",
+                "usePlatformBridge", "usePlatformShell" -> false
+                "tailscaleHostname" -> "Android"
+                "registerMyInterface", "clearDNSCache", "sendNotification", "cancelNotification",
+                "startDefaultInterfaceMonitor", "closeDefaultInterfaceMonitor",
+                "startNeighborMonitor", "closeNeighborMonitor", "checkPlatformShell" -> null
+                "localDNSTransport" -> null
+                "getInterfaces" -> emptyIteratorProxy("io.nekohasekai.libbox.NetworkInterfaceIterator")
+                "readWIFIState" -> Class.forName("io.nekohasekai.libbox.WIFIState")
+                    .getConstructor(String::class.java, String::class.java).newInstance("", "")
+                "findConnectionOwner" -> Class.forName("io.nekohasekai.libbox.ConnectionOwner")
+                    .getDeclaredConstructor().newInstance()
+                "lookupUser", "openShellSession", "readSystemSSHHostKey", "lookupSFTPServer" ->
+                    throw UnsupportedOperationException("This optional platform feature is not available.")
+                "equals" -> proxyEquals(args?.getOrNull(0), this)
+                "hashCode" -> System.identityHashCode(this)
+                "toString" -> "DariushPlatformInterface"
+                else -> defaultValue(method.returnType)
+            }
+        }) as PlatformInterface
+        return proxy
+    }
+
+    private fun createCommandServerHandler(): CommandServerHandler {
+        val type = CommandServerHandler::class.java
+        return Proxy.newProxyInstance(type.classLoader, arrayOf(type), InvocationHandler { _, method, args ->
+            when (method.name) {
+                "connectSSHAgent" -> -1
+                "getSystemProxyStatus" -> {
+                    val status = Class.forName("io.nekohasekai.libbox.SystemProxyStatus")
+                    status.constructors.first { it.parameterCount == 2 }.newInstance(false, false)
+                }
+                "serviceReload", "setSystemProxyEnabled" -> null
+                "serviceStop" -> { stopTunnel(); null }
+                "triggerNativeCrash" -> throw UnsupportedOperationException("Native crash trigger is disabled.")
+                "writeDebugMessage" -> { Log.d(TAG, args?.getOrNull(0)?.toString().orEmpty()); null }
+                "equals" -> proxyEquals(args?.getOrNull(0), this)
+                "hashCode" -> System.identityHashCode(this)
+                "toString" -> "DariushCommandServerHandler"
+                else -> defaultValue(method.returnType)
+            }
+        }) as CommandServerHandler
+    }
+
+    private fun openTun(options: Any): Int {
+        check(VpnService.prepare(this) == null) { "Android VPN permission has not been granted." }
+        val builder = Builder().setSession("Dariush AutoFix")
+        val mtu = invokeNoArg(options, "getMTU") as? Number
+        if (mtu != null && mtu.toInt() in 576..9000) builder.setMtu(mtu.toInt())
+
+        forEachPrefix(invokeNoArg(options, "getInet4Address")) { address, prefix ->
+            builder.addAddress(address, prefix)
+        }
+        forEachPrefix(invokeNoArg(options, "getInet6Address")) { address, prefix ->
+            builder.addAddress(address, prefix)
+        }
+
+        val autoRoute = invokeNoArg(options, "getAutoRoute") as? Boolean ?: false
+        if (autoRoute) {
+            forEachString(invokeNoArg(options, "getDNSServerAddress")) { dns ->
+                if (dns.isNotBlank()) builder.addDnsServer(dns)
+            }
+            var routeCount = 0
+            for (name in listOf("getInet4RouteAddress", "getInet6RouteAddress")) {
+                forEachPrefix(invokeNoArg(options, name)) { address, prefix ->
+                    builder.addRoute(address, prefix)
+                    routeCount++
+                }
+            }
+            if (routeCount == 0) {
+                for (name in listOf("getInet4RouteRange", "getInet6RouteRange")) {
+                    forEachPrefix(invokeNoArg(options, name)) { address, prefix ->
+                        builder.addRoute(address, prefix)
+                    }
+                }
+            }
+            forEachString(invokeNoArg(options, "getIncludePackage")) { packageName ->
+                if (packageName.isNotBlank()) builder.addAllowedApplication(packageName)
+            }
+            forEachString(invokeNoArg(options, "getExcludePackage")) { packageName ->
+                if (packageName.isNotBlank()) builder.addDisallowedApplication(packageName)
+            }
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
+        val established = builder.establish() ?: error("Android refused to establish the VPN interface.")
+        closeTun()
+        tunDescriptor = established
+        return established.fd
+    }
+
+    private fun forEachPrefix(iterator: Any?, action: (String, Int) -> Unit) {
+        if (iterator == null) return
+        while ((invokeNoArg(iterator, "hasNext") as? Boolean) == true) {
+            val prefix = invokeNoArg(iterator, "next") ?: break
+            val address = (invokeNoArg(prefix, "getAddress") ?: invokeNoArg(prefix, "address"))?.toString()
+                ?: error("Invalid route address supplied by sing-box.")
+            val length = (invokeNoArg(prefix, "getPrefix") ?: invokeNoArg(prefix, "prefix")) as? Number
+                ?: error("Invalid route prefix supplied by sing-box.")
+            action(address, length.toInt())
+        }
+    }
+
+    private fun forEachString(iterator: Any?, action: (String) -> Unit) {
+        if (iterator == null) return
+        while ((invokeNoArg(iterator, "hasNext") as? Boolean) == true) {
+            action(invokeNoArg(iterator, "next")?.toString().orEmpty())
+        }
+    }
+
+    private fun emptyIteratorProxy(className: String): Any {
+        val type = Class.forName(className)
+        return Proxy.newProxyInstance(type.classLoader, arrayOf(type), InvocationHandler { _, method, _ ->
+            when (method.name) {
+                "hasNext" -> false
+                "next" -> null
+                "toString" -> "EmptyLibboxIterator"
+                else -> defaultValue(method.returnType)
+            }
+        })
+    }
+
+    private fun invokeNoArg(target: Any, name: String): Any? =
+        target.javaClass.methods.firstOrNull { it.name == name && it.parameterCount == 0 }?.invoke(target)
+
+    private fun defaultValue(type: Class<*>): Any? = when (type) {
+        java.lang.Boolean.TYPE -> false
+        java.lang.Integer.TYPE, java.lang.Short.TYPE, java.lang.Byte.TYPE -> 0
+        java.lang.Long.TYPE -> 0L
+        java.lang.Float.TYPE -> 0f
+        java.lang.Double.TYPE -> 0.0
+        java.lang.Void.TYPE -> null
+        else -> null
+    }
+
+    private fun proxyEquals(other: Any?, self: Any): Boolean = self === other
+
+    private fun stopTunnel() {
+        val server = commandServer
+        commandServer = null
+        if (server != null) {
+            runCatching { server.closeService() }
+            runCatching { server.close() }
+        }
+        closeTun()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
+        stopSelf()
+    }
+
+    private fun closeTun() {
+        runCatching { tunDescriptor?.close() }
+        tunDescriptor = null
+    }
+
+    private fun stopWithError(message: String) {
+        updateNotification(message.take(180))
+        closeTun()
+        commandServer?.let {
+            runCatching { it.closeService() }
+            runCatching { it.close() }
+        }
+        commandServer = null
+        stopSelf()
+    }
+
+    private fun buildNotification(message: String): Notification {
+        val channelId = "dariush_vpn"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(
+                NotificationChannel(channelId, "Dariush VPN", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, channelId)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }.setContentTitle("Dariush AutoFix")
+            .setContentText(message)
+            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setOngoing(commandServer != null || starting)
+            .build()
+    }
+
+    private fun updateNotification(message: String) {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.notify(NOTIFICATION_ID, buildNotification(message))
+    }
+
+    override fun onRevoke() {
+        stopTunnel()
+        super.onRevoke()
+    }
+
+    override fun onDestroy() {
+        stopTunnel()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val ACTION_START = "app.dariush.autofix.vpn.START"
+        const val ACTION_STOP = "app.dariush.autofix.vpn.STOP"
+        const val EXTRA_CONFIG = "sing_box_config"
+        private const val TAG = "DariushVpnService"
+        private const val NOTIFICATION_ID = 7104
+        private const val MAX_CONFIG_BYTES = 1_048_576
+    }
+}
