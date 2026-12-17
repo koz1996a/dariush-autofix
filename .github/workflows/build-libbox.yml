@@ -2,6 +2,10 @@ name: Build official sing-box libbox AAR
 
 on:
   workflow_dispatch:
+  push:
+    branches: ["develop/**"]
+    paths:
+      - ".github/workflows/build-libbox.yml"
 
 permissions:
   contents: read
