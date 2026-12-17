@@ -130,6 +130,16 @@ class MainActivity : Activity() {
             }
         })
         root.addView(Button(this).apply {
+            text = "Apply full-device VPN routing to sing-box JSON"
+            setOnClickListener {
+                val result = app.dariush.autofix.core.FullTunnelPolicy.apply(profileInput.text.toString())
+                if (result.applied && result.config != null) {
+                    profileInput.setText(result.config)
+                }
+                vpnStatus.text = result.safeMessage
+            }
+        })
+        root.addView(Button(this).apply {
             text = "Save profile encrypted on this device"
             setOnClickListener {
                 val raw = profileInput.text.toString()
