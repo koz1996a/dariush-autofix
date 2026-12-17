@@ -82,7 +82,7 @@ jobs:
           unzip -p libbox.aar classes.jar > api-audit/classes.jar
           test -s api-audit/classes.jar
           jar tf api-audit/classes.jar | grep '^io/nekohasekai/libbox/' | sort > api-audit/classes.txt
-          for type in PlatformInterface TunOptions CommandServer CommandServerHandler SetupOptions OverrideOptions StringIterator Int32Iterator NetworkInterfaceIterator RoutePrefixIterator InterfaceUpdateListener ConnectionOwner WIFIState LocalDNSTransport; do
+          for type in PlatformInterface TunOptions CommandServer CommandServerHandler SetupOptions OverrideOptions StringIterator Int32Iterator NetworkInterfaceIterator RoutePrefixIterator InterfaceUpdateListener ConnectionOwner WIFIState LocalDNSTransport Libbox RoutePrefix StringBox Notification SystemProxyStatus DNSModeDisabled; do
             echo "===== $type =====" >> api-audit/API-SIGNATURES.txt
             javap -classpath api-audit/classes.jar -p "io.nekohasekai.libbox.$type" >> api-audit/API-SIGNATURES.txt
           done
