@@ -12,6 +12,7 @@ import app.dariush.autofix.core.ProfileParser
 import app.dariush.autofix.core.BatchProfileInspector
 import app.dariush.autofix.core.LocalProfileStore
 import app.dariush.autofix.core.SubscriptionDecoder
+import app.dariush.autofix.core.SubscriptionFetcher
 
 class MainActivity : Activity() {
     private lateinit var vpnStatus: TextView
@@ -35,7 +36,7 @@ class MainActivity : Activity() {
             setOnClickListener { requestVpnPermission() }
         })
         root.addView(TextView(this).apply {
-            text = "Paste profile links, a plain-text subscription response, or Base64 subscription content. Network fetching is not enabled yet."
+            text = "Paste profile links, subscription content, or an HTTPS subscription URL."
             setPadding(0, 24, 0, 8)
         })
         profileInput = EditText(this).apply {
@@ -45,11 +46,32 @@ class MainActivity : Activity() {
         }
         root.addView(profileInput)
         root.addView(Button(this).apply {
+            text = "Import HTTPS subscription"
+            setOnClickListener {
+                val url = profileInput.text.toString().trim()
+                isEnabled = false
+                val button = this
+                vpnStatus.text = "Fetching subscription over HTTPS..."
+                Thread {
+                    val result = SubscriptionFetcher.fetch(url)
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            button.isEnabled = true
+                            if (result.profiles.isNotEmpty() && profileInput.text.toString().trim() == url) {
+                                profileInput.setText(result.profiles.joinToString("\n"))
+                            }
+                            vpnStatus.text = result.safeSummary
+                        }
+                    }
+                }.start()
+            }
+        })
+        root.addView(Button(this).apply {
             text = "Decode subscription content"
             setOnClickListener {
                 val result = SubscriptionDecoder.decode(profileInput.text.toString())
                 if (result.profiles.isNotEmpty()) {
-                    profileInput.setText(result.profiles.joinToString("\\n"))
+                    profileInput.setText(result.profiles.joinToString("\n"))
                 }
                 vpnStatus.text = result.safeSummary
             }
