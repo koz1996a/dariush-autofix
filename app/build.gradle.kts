@@ -7,6 +7,10 @@ android {
     namespace = "app.dariush.autofix"
     compileSdk = 35
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     defaultConfig {
         applicationId = "app.dariush.autofix"
         minSdk = 26
