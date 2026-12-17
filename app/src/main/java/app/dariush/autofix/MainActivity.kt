@@ -9,6 +9,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.dariush.autofix.core.ProfileParser
+import app.dariush.autofix.core.LocalProfileStore
 
 class MainActivity : Activity() {
     private lateinit var vpnStatus: TextView
@@ -45,6 +46,23 @@ class MainActivity : Activity() {
             text = "Inspect profile format"
             setOnClickListener {
                 vpnStatus.text = ProfileParser.inspect(profileInput.text.toString()).safeSummary
+            }
+        })
+        root.addView(Button(this).apply {
+            text = "Save profile encrypted on this device"
+            setOnClickListener {
+                val raw = profileInput.text.toString()
+                val inspection = ProfileParser.inspect(raw)
+                if (!inspection.recognized) {
+                    vpnStatus.text = inspection.safeSummary
+                } else {
+                    try {
+                        LocalProfileStore(this@MainActivity).save(raw)
+                        vpnStatus.text = "Profile encrypted and saved on this device. It has not been tested or connected."
+                    } catch (_: Exception) {
+                        vpnStatus.text = "Could not save this profile securely. No connection was started."
+                    }
+                }
             }
         })
         root.addView(TextView(this).apply {
