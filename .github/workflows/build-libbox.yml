@@ -87,6 +87,8 @@ jobs:
             javap -classpath api-audit/classes.jar -p "io.nekohasekai.libbox.$type" >> api-audit/API-SIGNATURES.txt
           done
           grep -E 'io/nekohasekai/libbox/(PlatformInterface|TunOptions|CommandServer|CommandServerHandler|SetupOptions|OverrideOptions)' api-audit/classes.txt
+          echo '===== GENERATED JAVA API SIGNATURES ====='
+          cat api-audit/API-SIGNATURES.txt
 
       - name: Upload generated Java API audit
         uses: actions/upload-artifact@v4
