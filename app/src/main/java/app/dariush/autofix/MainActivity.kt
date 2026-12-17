@@ -263,7 +263,23 @@ class MainActivity : Activity() {
     }
 
     private fun startFullDeviceVpn(button: Button) {
-        val rawConfig = profileInput.text.toString()
+        val rawConfig = profileInput.text.toString().trim()
+        if (!rawConfig.startsWith("{")) {
+            val inspection = ProfileParser.inspect(rawConfig)
+            vpnStatus.text = when {
+                rawConfig.startsWith("vless://", ignoreCase = true) ||
+                    rawConfig.startsWith("vmess://", ignoreCase = true) ||
+                    rawConfig.startsWith("trojan://", ignoreCase = true) ||
+                    rawConfig.startsWith("ss://", ignoreCase = true) ->
+                    "A proxy profile link was detected, not sing-box JSON. The current Start button requires a complete sing-box JSON config; link-to-JSON conversion is not yet connected. No VPN was started."
+                rawConfig.startsWith("http://", ignoreCase = true) ||
+                    rawConfig.startsWith("https://", ignoreCase = true) ->
+                    "A subscription URL was detected. Fetch and decode the subscription first, then convert a supported profile to sing-box JSON. No VPN was started."
+                !inspection.recognized -> inspection.safeSummary + " No VPN was started."
+                else -> "This input is not a sing-box JSON configuration. No VPN was started."
+            }
+            return
+        }
         button.isEnabled = false
         vpnStatus.text = "Applying full-device routes and validating with sing-box..."
         Thread {
