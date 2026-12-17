@@ -40,4 +40,11 @@ class ProfileParserTest {
         val result = ProfileParser.inspect("unknown://user@example.com:443")
         assertFalse(result.recognized)
     }
+
+    @Test
+    fun rejectsOversizedInputBeforeParsing() {
+        val result = ProfileParser.inspect("x".repeat(1_048_577))
+        assertFalse(result.recognized)
+        assertTrue(result.safeSummary.contains("1 MiB"))
+    }
 }
