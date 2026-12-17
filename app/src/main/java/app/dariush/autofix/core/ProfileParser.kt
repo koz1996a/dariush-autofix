@@ -17,8 +17,12 @@ object ProfileParser {
     private val supportedSchemes = setOf(
         "vless", "vmess", "trojan", "ss", "socks", "socks5", "http", "https"
     )
+    private const val MAX_PROFILE_BYTES = 1_048_576
 
     fun inspect(raw: String): ProfileInspection {
+        if (raw.toByteArray(Charsets.UTF_8).size > MAX_PROFILE_BYTES) {
+            return ProfileInspection(false, null, "Profile is larger than the 1 MiB safety limit.")
+        }
         val input = raw.trim()
         if (input.isEmpty()) return ProfileInspection(false, null, "Paste a profile first.")
 
