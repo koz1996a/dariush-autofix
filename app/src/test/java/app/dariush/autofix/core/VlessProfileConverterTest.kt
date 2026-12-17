@@ -46,10 +46,13 @@ class VlessProfileConverterTest {
     }
 
     @Test
-    fun rejectsWhitespaceInUri() {
-        val result = VlessProfileConverter.convert("vless://$validUuid@example.com:443?security=none &type=ws")
-        assertFalse(result.success)
-        assertTrue(result.safeMessage.contains("spaces"))
+    fun removesClipboardWhitespaceAndLineWrapsBeforeParsing() {
+        val wrapped = "vless://$validUuid@example.com:443?security=none&\n type=ws"
+        val result = VlessProfileConverter.convert(wrapped)
+        assertTrue(result.safeMessage, result.success)
+        val outbound = JSONObject(result.config!!).getJSONArray("outbounds").getJSONObject(0)
+        assertEquals("example.com", outbound.getString("server"))
+        assertEquals("ws", outbound.getJSONObject("transport").getString("type"))
     }
 
     @Test
