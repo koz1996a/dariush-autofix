@@ -4,19 +4,17 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Intent
-import android.net.IpPrefix
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
-import app.dariush.autofix.BuildConfig
 import io.nekohasekai.libbox.CommandServer
 import io.nekohasekai.libbox.CommandServerHandler
 import io.nekohasekai.libbox.OverrideOptions
 import io.nekohasekai.libbox.PlatformInterface
+import app.dariush.autofix.core.LibboxRuntime
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Proxy
-import java.net.InetAddress
 
 /**
  * Owns the Android VPN lifecycle and the sing-box command server.
@@ -56,7 +54,7 @@ class DariushVpnService : VpnService() {
 
     private fun startTunnel(config: String) {
         try {
-            setupLibbox()
+            LibboxRuntime.initialize(this)
             val platform = createPlatformInterface()
             val handler = createCommandServerHandler()
             val server = CommandServer(handler, platform)
@@ -73,41 +71,12 @@ class DariushVpnService : VpnService() {
             commandServer = server
             updateNotification("VPN engine started. Connectivity is not yet verified.")
         } catch (error: Throwable) {
-            Log.e(TAG, "VPN engine startup failed", error)
+            Log.e(TAG, "VPN engine startup failed (" + error.javaClass.simpleName + ")")
             closeTun()
-            stopWithError("VPN engine could not start: ${error.message ?: "unknown error"}")
+            stopWithError("VPN engine could not start. Check the configuration and try again.")
         } finally {
             starting = false
         }
-    }
-
-    private fun setupLibbox() {
-        val optionsClass = Class.forName("io.nekohasekai.libbox.SetupOptions")
-        val options = optionsClass.getDeclaredConstructor().newInstance()
-        fun set(name: String, type: Class<*>, value: Any) {
-            optionsClass.getMethod(name, type).invoke(options, value)
-        }
-        set("setBasePath", String::class.java, filesDir.absolutePath)
-        set("setWorkingPath", String::class.java, (getExternalFilesDir(null) ?: filesDir).absolutePath)
-        set("setTempPath", String::class.java, cacheDir.absolutePath)
-        set("setFixAndroidStack", Boolean::class.javaPrimitiveType!!, false)
-        set("setCommandServerListenPort", Int::class.javaPrimitiveType!!, 0)
-        set("setCommandServerSecret", String::class.java, "")
-        set("setLogMaxLines", Long::class.javaPrimitiveType!!, 3000L)
-        set("setDebug", Boolean::class.javaPrimitiveType!!, BuildConfig.DEBUG)
-        set("setCrashReportSource", String::class.java, "DariushAutoFix")
-        set("setAppVersion", String::class.java, "1")
-        set("setAppMarketingVersion", String::class.java, "0.1.0")
-        set("setOomKillerEnabled", Boolean::class.javaPrimitiveType!!, false)
-        set("setOomKillerDisabled", Boolean::class.javaPrimitiveType!!, false)
-        set("setOomMemoryLimit", Long::class.javaPrimitiveType!!, 0L)
-        set("setPowerReportEnabled", Boolean::class.javaPrimitiveType!!, false)
-        set("setPlatformMetadata", String::class.java,
-            """{"os":"Android","sdk":${Build.VERSION.SDK_INT},"manufacturer":"${Build.MANUFACTURER}","model":"${Build.MODEL}"}""")
-        val libbox = Class.forName("io.nekohasekai.libbox.Libbox")
-        val setup = libbox.methods.firstOrNull { it.name == "setup" && it.parameterTypes.contentEquals(arrayOf(optionsClass)) }
-            ?: error("The pinned libbox build does not expose setup(SetupOptions).")
-        setup.invoke(null, options)
     }
 
     private fun createPlatformInterface(): PlatformInterface {
@@ -152,7 +121,7 @@ class DariushVpnService : VpnService() {
                 "serviceReload", "setSystemProxyEnabled" -> null
                 "serviceStop" -> { stopTunnel(fromEngine = true); null }
                 "triggerNativeCrash" -> throw UnsupportedOperationException("Native crash trigger is disabled.")
-                "writeDebugMessage" -> { Log.d(TAG, args?.getOrNull(0)?.toString().orEmpty()); null }
+                "writeDebugMessage" -> null
                 "equals" -> proxyEquals(args?.getOrNull(0), this)
                 "hashCode" -> System.identityHashCode(this)
                 "toString" -> "DariushCommandServerHandler"
