@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import app.dariush.autofix.core.ProfileParser
 import app.dariush.autofix.core.BatchProfileInspector
+import app.dariush.autofix.core.EndpointProbe
 import app.dariush.autofix.core.LocalProfileStore
 import app.dariush.autofix.core.SubscriptionDecoder
 import app.dariush.autofix.core.SubscriptionFetcher
@@ -90,6 +91,24 @@ class MainActivity : Activity() {
             text = "Inspect all profiles (batch)"
             setOnClickListener {
                 vpnStatus.text = BatchProfileInspector.inspect(profileInput.text.toString()).safeSummary
+            }
+        })
+        root.addView(Button(this).apply {
+            text = "Test server ports (TCP)"
+            setOnClickListener {
+                val raw = profileInput.text.toString()
+                val button = this
+                button.isEnabled = false
+                vpnStatus.text = "Testing server endpoint ports... This does not start a VPN."
+                Thread {
+                    val report = EndpointProbe.test(raw)
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            button.isEnabled = true
+                            vpnStatus.text = report.summary
+                        }
+                    }
+                }.start()
             }
         })
         root.addView(Button(this).apply {
