@@ -26,6 +26,37 @@ jobs:
           ref: v1.14.9
           path: sing-box
 
+      - name: Add Android network interface factory for the pinned libbox API
+        working-directory: sing-box
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("experimental/libbox/platform.go")
+          source = path.read_text()
+          marker = "type NetworkInterfaceIterator interface {"
+          factory = """// NewNetworkInterface constructs a NetworkInterface for Android platform bindings.
+          func NewNetworkInterface(index int32, mtu int32, name string, addresses []string, flags int32, interfaceType int32, dnsServer []string, gateway []string, metered bool) *NetworkInterface {
+              return &NetworkInterface{
+                  Index: index,
+                  MTU: mtu,
+                  Name: name,
+                  Addresses: newIterator(addresses),
+                  Flags: flags,
+                  Type: interfaceType,
+                  DNSServer: newIterator(dnsServer),
+                  Gateway: newIterator(gateway),
+                  Metered: metered,
+              }
+          }
+
+          """
+          if "func NewNetworkInterface(" not in source:
+              if marker not in source:
+                  raise SystemExit("NetworkInterfaceIterator declaration not found")
+              source = source.replace(marker, factory + marker, 1)
+              path.write_text(source)
+          PY
+
       - name: Set up Go
         uses: actions/setup-go@v6
         with:
