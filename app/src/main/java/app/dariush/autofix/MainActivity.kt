@@ -11,6 +11,7 @@ import android.widget.TextView
 import app.dariush.autofix.core.ProfileParser
 import app.dariush.autofix.core.BatchProfileInspector
 import app.dariush.autofix.core.LocalProfileStore
+import app.dariush.autofix.core.SubscriptionDecoder
 
 class MainActivity : Activity() {
     private lateinit var vpnStatus: TextView
@@ -34,7 +35,7 @@ class MainActivity : Activity() {
             setOnClickListener { requestVpnPermission() }
         })
         root.addView(TextView(this).apply {
-            text = "Paste one profile or multiple profile links (one per line). Subscription fetching is not enabled yet."
+            text = "Paste profile links, a plain-text subscription response, or Base64 subscription content. Network fetching is not enabled yet."
             setPadding(0, 24, 0, 8)
         })
         profileInput = EditText(this).apply {
@@ -44,6 +45,16 @@ class MainActivity : Activity() {
         }
         root.addView(profileInput)
         root.addView(Button(this).apply {
+            text = "Decode subscription content"
+            setOnClickListener {
+                val result = SubscriptionDecoder.decode(profileInput.text.toString())
+                if (result.profiles.isNotEmpty()) {
+                    profileInput.setText(result.profiles.joinToString("\\n"))
+                }
+                vpnStatus.text = result.safeSummary
+            }
+        })
+        root.addView(Button(this).apply {
             text = "Inspect profile format"
             setOnClickListener {
                 vpnStatus.text = ProfileParser.inspect(profileInput.text.toString()).safeSummary
@@ -52,8 +63,7 @@ class MainActivity : Activity() {
         root.addView(Button(this).apply {
             text = "Inspect all profiles (batch)"
             setOnClickListener {
-                val result = BatchProfileInspector.inspect(profileInput.text.toString())
-                vpnStatus.text = result.safeSummary
+                vpnStatus.text = BatchProfileInspector.inspect(profileInput.text.toString()).safeSummary
             }
         })
         root.addView(Button(this).apply {
