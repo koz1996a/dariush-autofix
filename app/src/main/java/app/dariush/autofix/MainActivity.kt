@@ -263,27 +263,30 @@ class MainActivity : Activity() {
     }
 
     private fun startFullDeviceVpn(button: Button) {
-        val rawConfig = profileInput.text.toString().trim()
-        if (!rawConfig.startsWith("{")) {
-            val inspection = ProfileParser.inspect(rawConfig)
-            vpnStatus.text = when {
-                rawConfig.startsWith("vless://", ignoreCase = true) ||
-                    rawConfig.startsWith("vmess://", ignoreCase = true) ||
-                    rawConfig.startsWith("trojan://", ignoreCase = true) ||
-                    rawConfig.startsWith("ss://", ignoreCase = true) ->
-                    "A proxy profile link was detected, not sing-box JSON. The current Start button requires a complete sing-box JSON config; link-to-JSON conversion is not yet connected. No VPN was started."
-                rawConfig.startsWith("http://", ignoreCase = true) ||
-                    rawConfig.startsWith("https://", ignoreCase = true) ->
-                    "A subscription URL was detected. Fetch and decode the subscription first, then convert a supported profile to sing-box JSON. No VPN was started."
-                !inspection.recognized -> inspection.safeSummary + " No VPN was started."
-                else -> "This input is not a sing-box JSON configuration. No VPN was started."
-            }
-            return
-        }
+        val rawInput = profileInput.text.toString().trim()
         button.isEnabled = false
-        vpnStatus.text = "Applying full-device routes and validating with sing-box..."
+        vpnStatus.text = "Preparing profile, applying full-device routes, and validating with sing-box..."
         Thread {
-            val policy = app.dariush.autofix.core.FullTunnelPolicy.apply(rawConfig)
+            val conversion = if (rawInput.startsWith("vless://", ignoreCase = true)) {
+                VlessProfileConverter.convert(rawInput)
+            } else {
+                null
+            }
+            val sourceConfig = when {
+                conversion != null && conversion.success -> conversion.config.orEmpty()
+                conversion != null -> ""
+                rawInput.startsWith("{") -> rawInput
+                else -> ""
+            }
+            val policy = if (sourceConfig.isNotEmpty()) {
+                app.dariush.autofix.core.FullTunnelPolicy.apply(sourceConfig)
+            } else {
+                app.dariush.autofix.core.FullTunnelPolicy.Result(
+                    false,
+                    safeMessage = conversion?.safeMessage
+                        ?: "Paste a complete sing-box JSON config or a supported VLESS link. Other URI formats are not yet converted."
+                )
+            }
             val validation = if (policy.applied && policy.config != null) {
                 SingBoxConfigValidator.validate(this@MainActivity, policy.config)
             } else null
@@ -294,6 +297,8 @@ class MainActivity : Activity() {
                     vpnStatus.text = policy.safeMessage
                     return@runOnUiThread
                 }
+                // Show the generated sing-box JSON so the user can inspect or save it.
+                if (conversion?.success == true) profileInput.setText(policy.config)
                 if (validation?.valid != true) {
                     vpnStatus.text = validation?.safeMessage ?: "Configuration validation failed. No VPN was started."
                     return@runOnUiThread
