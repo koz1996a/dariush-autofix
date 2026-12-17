@@ -75,6 +75,19 @@ jobs:
             echo "jdk_version=17"
           } > BUILD-METADATA.txt
 
+      - name: Extract exact generated Java API signatures
+        working-directory: sing-box
+        run: |
+          mkdir -p api-audit
+          unzip -p libbox.aar classes.jar > api-audit/classes.jar
+          test -s api-audit/classes.jar
+          jar tf api-audit/classes.jar | grep '^io/nekohasekai/libbox/' | sort > api-audit/classes.txt
+          for type in PlatformInterface TunOptions CommandServer CommandServerHandler SetupOptions OverrideOptions StringIterator Int32Iterator NetworkInterfaceIterator RoutePrefixIterator InterfaceUpdateListener ConnectionOwner WIFIState LocalDNSTransport; do
+            echo "===== $type =====" >> api-audit/API-SIGNATURES.txt
+            javap -classpath api-audit/classes.jar -p "io.nekohasekai.libbox.$type" >> api-audit/API-SIGNATURES.txt
+          done
+          grep -E 'io/nekohasekai/libbox/(PlatformInterface|TunOptions|CommandServer|CommandServerHandler|SetupOptions|OverrideOptions)' api-audit/classes.txt
+
       - name: Upload generated AARs and provenance
         uses: actions/upload-artifact@v4
         with:
