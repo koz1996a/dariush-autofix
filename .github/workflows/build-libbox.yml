@@ -88,6 +88,17 @@ jobs:
           done
           grep -E 'io/nekohasekai/libbox/(PlatformInterface|TunOptions|CommandServer|CommandServerHandler|SetupOptions|OverrideOptions)' api-audit/classes.txt
 
+      - name: Upload generated Java API audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: libbox-api-v1.14.9-api-audit
+          path: |
+            sing-box/api-audit/API-SIGNATURES.txt
+            sing-box/api-audit/classes.txt
+            sing-box/BUILD-METADATA.txt
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload generated AARs and provenance
         uses: actions/upload-artifact@v4
         with:
