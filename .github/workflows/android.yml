@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: android-ci-${{ github.ref }}
@@ -28,6 +29,15 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.13"
+      - name: Download latest official sing-box libbox AAR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p app/libs
+          RUN_ID="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/build-libbox.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].id')"
+          test -n "$RUN_ID" && test "$RUN_ID" != "null"
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name libbox-android-v1.14.9 --dir app/libs
+          test -s app/libs/libbox.aar
       - name: Build debug APK
         run: gradle testDebugUnitTest assembleDebug
       - name: Upload debug APK
