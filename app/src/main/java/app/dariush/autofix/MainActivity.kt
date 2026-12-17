@@ -1,17 +1,81 @@
 package app.dariush.autofix
 
 import android.app.Activity
+import android.content.Intent
+import android.net.VpnService
 import android.os.Bundle
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.TextView
+import app.dariush.autofix.core.ProfileParser
 
 class MainActivity : Activity() {
+    private lateinit var vpnStatus: TextView
+    private lateinit var profileInput: EditText
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val message = TextView(this).apply {
-            text = "Dariush AutoFix\n\nFoundation build"
-            textSize = 22f
-            setPadding(32, 48, 32, 32)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(28, 36, 28, 28)
         }
-        setContentView(message)
+        root.addView(TextView(this).apply { text = "Dariush AutoFix"; textSize = 26f })
+        vpnStatus = TextView(this).apply {
+            textSize = 15f
+            text = "VPN engine: not integrated yet"
+            setPadding(0, 20, 0, 20)
+        }
+        root.addView(vpnStatus)
+        root.addView(Button(this).apply {
+            text = "Grant Android VPN permission"
+            setOnClickListener { requestVpnPermission() }
+        })
+        root.addView(TextView(this).apply {
+            text = "Paste a single profile (subscription fetching is not enabled yet)"
+            setPadding(0, 24, 0, 8)
+        })
+        profileInput = EditText(this).apply {
+            hint = "vless://… or trojan://… or sing-box JSON"
+            minLines = 4
+            maxLines = 8
+        }
+        root.addView(profileInput)
+        root.addView(Button(this).apply {
+            text = "Inspect profile format"
+            setOnClickListener {
+                vpnStatus.text = ProfileParser.inspect(profileInput.text.toString()).safeSummary
+            }
+        })
+        root.addView(TextView(this).apply {
+            text = "Input stays on this screen only. Do not share credentials in public issues."
+            textSize = 12f
+            setPadding(0, 20, 0, 0)
+        })
+        setContentView(root)
     }
+
+    private fun requestVpnPermission() {
+        val intent = VpnService.prepare(this)
+        if (intent == null) {
+            vpnStatus.text = "Android VPN permission is already granted. Engine integration is still pending."
+        } else {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQUEST_VPN_PERMISSION)
+        }
+    }
+
+    @Deprecated("Compatibility callback for the minimal Activity foundation")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_VPN_PERMISSION) {
+            vpnStatus.text = if (resultCode == RESULT_OK) {
+                "VPN permission granted. No tunnel is started until the engine is integrated."
+            } else {
+                "VPN permission was not granted. No connection has been started."
+            }
+        }
+    }
+
+    companion object { private const val REQUEST_VPN_PERMISSION = 4102 }
 }
