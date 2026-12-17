@@ -16,6 +16,7 @@ import app.dariush.autofix.core.BatchProfileInspector
 import app.dariush.autofix.core.LocalProfileStore
 import app.dariush.autofix.core.SubscriptionDecoder
 import app.dariush.autofix.core.SubscriptionFetcher
+import app.dariush.autofix.core.SingBoxConfigValidator
 
 class MainActivity : Activity() {
     private lateinit var vpnStatus: TextView
@@ -89,6 +90,24 @@ class MainActivity : Activity() {
             text = "Inspect all profiles (batch)"
             setOnClickListener {
                 vpnStatus.text = BatchProfileInspector.inspect(profileInput.text.toString()).safeSummary
+            }
+        })
+        root.addView(Button(this).apply {
+            text = "Validate sing-box JSON config"
+            setOnClickListener {
+                val config = profileInput.text.toString()
+                val button = this
+                button.isEnabled = false
+                vpnStatus.text = "Validating configuration with official sing-box engine..."
+                Thread {
+                    val result = SingBoxConfigValidator.validate(this@MainActivity, config)
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            button.isEnabled = true
+                            vpnStatus.text = result.safeMessage
+                        }
+                    }
+                }.start()
             }
         })
         root.addView(Button(this).apply {
