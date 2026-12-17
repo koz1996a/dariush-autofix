@@ -34,7 +34,7 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply { text = "Dariush AutoFix"; textSize = 26f })
         vpnStatus = TextView(this).apply {
             textSize = 15f
-            text = "VPN engine: not integrated yet"
+            text = "VPN engine: ready to initialize; disconnected."
             setPadding(0, 20, 0, 20)
         }
         root.addView(vpnStatus)
@@ -45,7 +45,7 @@ class MainActivity : Activity() {
 
         root.addView(Button(this).apply {
             text = "Start full-device VPN (sing-box JSON)"
-            setOnClickListener { startFullDeviceVpn() }
+            setOnClickListener { startFullDeviceVpn(this) }
         })
         root.addView(Button(this).apply {
             text = "Stop VPN"
@@ -237,7 +237,7 @@ class MainActivity : Activity() {
     private fun requestVpnPermission() {
         val intent = VpnService.prepare(this)
         if (intent == null) {
-            vpnStatus.text = "Android VPN permission is already granted. Engine integration is still pending."
+            vpnStatus.text = "Android VPN permission is already granted. Paste a complete sing-box JSON configuration and start the VPN when ready."
         } else {
             @Suppress("DEPRECATION")
             startActivityForResult(intent, REQUEST_VPN_PERMISSION)
@@ -249,8 +249,12 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_VPN_PERMISSION) {
             if (resultCode == RESULT_OK) {
-                vpnStatus.text = "VPN permission granted."
-                startPendingVpn()
+                if (pendingVpnConfig != null) {
+                    vpnStatus.text = "VPN permission granted. Starting the validated configuration..."
+                    startPendingVpn()
+                } else {
+                    vpnStatus.text = "VPN permission granted. No configuration was started."
+                }
             } else {
                 pendingVpnConfig = null
                 vpnStatus.text = "VPN permission was not granted. No connection has been started."
@@ -258,20 +262,36 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun startFullDeviceVpn() {
-        val result = app.dariush.autofix.core.FullTunnelPolicy.apply(profileInput.text.toString())
-        if (!result.applied || result.config == null) {
-            vpnStatus.text = result.safeMessage
-            return
-        }
-        pendingVpnConfig = result.config
-        val permissionIntent = VpnService.prepare(this)
-        if (permissionIntent == null) {
-            startPendingVpn()
-        } else {
-            @Suppress("DEPRECATION")
-            startActivityForResult(permissionIntent, REQUEST_VPN_PERMISSION)
-        }
+    private fun startFullDeviceVpn(button: Button) {
+        val rawConfig = profileInput.text.toString()
+        button.isEnabled = false
+        vpnStatus.text = "Applying full-device routes and validating with sing-box..."
+        Thread {
+            val policy = app.dariush.autofix.core.FullTunnelPolicy.apply(rawConfig)
+            val validation = if (policy.applied && policy.config != null) {
+                SingBoxConfigValidator.validate(this@MainActivity, policy.config)
+            } else null
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                button.isEnabled = true
+                if (!policy.applied || policy.config == null) {
+                    vpnStatus.text = policy.safeMessage
+                    return@runOnUiThread
+                }
+                if (validation?.valid != true) {
+                    vpnStatus.text = validation?.safeMessage ?: "Configuration validation failed. No VPN was started."
+                    return@runOnUiThread
+                }
+                pendingVpnConfig = policy.config
+                val permissionIntent = VpnService.prepare(this@MainActivity)
+                if (permissionIntent == null) {
+                    startPendingVpn()
+                } else {
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(permissionIntent, REQUEST_VPN_PERMISSION)
+                }
+            }
+        }.start()
     }
 
     private fun startPendingVpn() {
