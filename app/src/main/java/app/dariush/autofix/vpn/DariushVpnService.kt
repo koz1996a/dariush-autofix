@@ -28,10 +28,12 @@ class DariushVpnService : VpnService() {
     private var tunDescriptor: ParcelFileDescriptor? = null
     private var commandServer: CommandServer? = null
     @Volatile private var starting = false
+    @Volatile private var stopRequested = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
+                stopRequested = true
                 stopTunnel()
                 return START_NOT_STICKY
             }
@@ -41,6 +43,7 @@ class DariushVpnService : VpnService() {
                     stopWithError("Configuration is empty or exceeds the 1 MiB limit.")
                     return START_NOT_STICKY
                 }
+                stopRequested = false
                 startForeground(NOTIFICATION_ID, buildNotification("Starting VPN engine…"))
                 if (!starting && commandServer == null) {
                     starting = true
@@ -59,7 +62,9 @@ class DariushVpnService : VpnService() {
             val server = CommandServer(handler, platform)
             try {
                 server.start()
+                check(!stopRequested) { "VPN start was cancelled." }
                 server.startOrReloadService(config, OverrideOptions())
+                check(!stopRequested) { "VPN start was cancelled." }
             } catch (error: Throwable) {
                 runCatching { server.closeService() }
                 runCatching { server.close() }
@@ -145,7 +150,7 @@ class DariushVpnService : VpnService() {
                     status.constructors.first { it.parameterCount == 2 }.newInstance(false, false)
                 }
                 "serviceReload", "setSystemProxyEnabled" -> null
-                "serviceStop" -> { stopTunnel(); null }
+                "serviceStop" -> { stopTunnel(fromEngine = true); null }
                 "triggerNativeCrash" -> throw UnsupportedOperationException("Native crash trigger is disabled.")
                 "writeDebugMessage" -> { Log.d(TAG, args?.getOrNull(0)?.toString().orEmpty()); null }
                 "equals" -> proxyEquals(args?.getOrNull(0), this)
@@ -249,11 +254,11 @@ class DariushVpnService : VpnService() {
 
     private fun proxyEquals(other: Any?, self: Any): Boolean = self === other
 
-    private fun stopTunnel() {
+    private fun stopTunnel(fromEngine: Boolean = false) {
         val server = commandServer
         commandServer = null
         if (server != null) {
-            runCatching { server.closeService() }
+            if (!fromEngine) runCatching { server.closeService() }
             runCatching { server.close() }
         }
         closeTun()
