@@ -9,6 +9,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.dariush.autofix.core.ProfileParser
+import app.dariush.autofix.core.BatchProfileInspector
 import app.dariush.autofix.core.LocalProfileStore
 
 class MainActivity : Activity() {
@@ -33,11 +34,11 @@ class MainActivity : Activity() {
             setOnClickListener { requestVpnPermission() }
         })
         root.addView(TextView(this).apply {
-            text = "Paste a single profile (subscription fetching is not enabled yet)"
+            text = "Paste one profile or multiple profile links (one per line). Subscription fetching is not enabled yet."
             setPadding(0, 24, 0, 8)
         })
         profileInput = EditText(this).apply {
-            hint = "vless://… or trojan://… or sing-box JSON"
+            hint = "vless://…\\ntrojan://…\\nss://…\\n..."
             minLines = 4
             maxLines = 8
         }
@@ -46,6 +47,13 @@ class MainActivity : Activity() {
             text = "Inspect profile format"
             setOnClickListener {
                 vpnStatus.text = ProfileParser.inspect(profileInput.text.toString()).safeSummary
+            }
+        })
+        root.addView(Button(this).apply {
+            text = "Inspect all profiles (batch)"
+            setOnClickListener {
+                val result = BatchProfileInspector.inspect(profileInput.text.toString())
+                vpnStatus.text = result.safeSummary
             }
         })
         root.addView(Button(this).apply {
