@@ -16,10 +16,7 @@ import io.nekohasekai.libbox.CommandServerHandler
 import io.nekohasekai.libbox.OverrideOptions
 import io.nekohasekai.libbox.PlatformInterface
 import io.nekohasekai.libbox.NetworkInterface as LibboxNetworkInterface
-import io.nekohasekai.libbox.InterfaceTypeWIFI
-import io.nekohasekai.libbox.InterfaceTypeCellular
-import io.nekohasekai.libbox.InterfaceTypeEthernet
-import io.nekohasekai.libbox.InterfaceTypeOther
+import io.nekohasekai.libbox.Libbox
 import app.dariush.autofix.core.LibboxRuntime
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Proxy
@@ -102,7 +99,7 @@ class DariushVpnService : VpnService() {
                 "startDefaultInterfaceMonitor", "closeDefaultInterfaceMonitor",
                 "startNeighborMonitor", "closeNeighborMonitor", "checkPlatformShell" -> null
                 "localDNSTransport" -> null
-                "getInterfaces" -> networkInterfacesIterator(method.returnType)
+                "getInterfaces" -> networkInterfacesList()
                 "readWIFIState" -> Class.forName("io.nekohasekai.libbox.WIFIState")
                     .getConstructor(String::class.java, String::class.java).newInstance("", "")
                 "findConnectionOwner" -> Class.forName("io.nekohasekai.libbox.ConnectionOwner")
@@ -210,7 +207,7 @@ class DariushVpnService : VpnService() {
      * Return physical Android network interfaces to libbox. An empty iterator
      * can prevent sing-box from discovering the Wi-Fi/cellular egress interface.
      */
-    private fun networkInterfacesIterator(iteratorType: Class<*>): Any {
+    private fun networkInterfacesList(): List<LibboxNetworkInterface> {
         val connectivity = getSystemService(ConnectivityManager::class.java)
         val javaInterfaces = runCatching {
             JavaNetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
@@ -225,10 +222,10 @@ class DariushVpnService : VpnService() {
             val physical = javaInterfaces.firstOrNull { it.name == name } ?: continue
 
             val type = when {
-                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> InterfaceTypeWIFI
-                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> InterfaceTypeCellular
-                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> InterfaceTypeEthernet
-                else -> InterfaceTypeOther
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> 0
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> 1
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> 2
+                else -> 3
             }
             val flags = runCatching {
                 var value = 0
@@ -256,31 +253,21 @@ class DariushVpnService : VpnService() {
             val metered = !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
 
             result.add(
-                LibboxNetworkInterface(
-                    index = physical.index,
-                    mtu = mtu,
-                    name = name,
-                    addresses = addresses,
-                    flags = flags,
-                    type = type,
-                    dnsServer = dns,
-                    dnsSearchDomain = searchDomains,
-                    gateway = gateways,
-                    metered = metered
+                Libbox.newNetworkInterface(
+                    physical.index,
+                    mtu,
+                    name,
+                    addresses,
+                    flags,
+                    type,
+                    dns,
+                    gateways,
+                    metered
                 )
             )
         }
 
-        val iteratorIndex = java.util.concurrent.atomic.AtomicInteger(0)
-        val handler = InvocationHandler { _, method, _ ->
-            when (method.name) {
-                "hasNext" -> iteratorIndex.get() < result.size
-                "next" -> result.getOrNull(iteratorIndex.getAndIncrement())
-                "toString" -> "DariushNetworkInterfaceIterator(${result.size})"
-                else -> defaultValue(method.returnType)
-            }
-        }
-        return Proxy.newProxyInstance(iteratorType.classLoader, arrayOf(iteratorType), handler)
+        return result
     }
 
     private fun emptyIteratorProxy(className: String): Any {
