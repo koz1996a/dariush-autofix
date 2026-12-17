@@ -90,7 +90,7 @@ class DariushVpnService : VpnService() {
         val proxy = Proxy.newProxyInstance(type.classLoader, arrayOf(type), InvocationHandler { _, method, args ->
             when (method.name) {
                 "openTun" -> openTun(requireNotNull(args?.getOrNull(0)))
-                "autoDetectInterfaceControl" -> { protect((args?.get(0) as Number).toInt()); null }
+                "autoDetectInterfaceControl" -> { check(protect((args?.get(0) as Number).toInt())) { "Unable to protect the physical network socket from the VPN route." }; null }
                 "usePlatformAutoDetectInterfaceControl" -> true
                 "underNetworkExtension", "underAppStore", "includeAllNetworks",
                 "usePlatformBridge", "usePlatformShell" -> false
@@ -217,6 +217,7 @@ class DariushVpnService : VpnService() {
         for (network in connectivity.allNetworks) {
             val properties = connectivity.getLinkProperties(network) ?: continue
             val capabilities = connectivity.getNetworkCapabilities(network) ?: continue
+            if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue
             val name = properties.interfaceName?.takeIf { it.isNotBlank() } ?: continue
             if (name == "dariush-tun") continue
             val physical = javaInterfaces.firstOrNull { it.name == name } ?: continue
@@ -243,7 +244,6 @@ class DariushVpnService : VpnService() {
                 }
             }.getOrDefault(emptyList())
             val dns = properties.dnsServers.mapNotNull { it.hostAddress }
-            val searchDomains = properties.domains?.split(Regex("[,\\s]+"))?.filter { it.isNotEmpty() }.orEmpty()
             val gateways = properties.routes
                 .filter { it.destination.prefixLength == 0 }
                 .mapNotNull { it.gateway }
