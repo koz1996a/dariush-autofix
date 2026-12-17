@@ -65,8 +65,35 @@ class MainActivity : Activity() {
                 }
             }
         })
+        root.addView(Button(this).apply {
+            text = "Load saved profile"
+            setOnClickListener {
+                try {
+                    val saved = LocalProfileStore(this@MainActivity).load()
+                    if (saved == null) {
+                        vpnStatus.text = "No saved profile is available on this device."
+                    } else {
+                        profileInput.setText(saved)
+                        vpnStatus.text = "Saved profile decrypted locally. It has not been tested or connected."
+                    }
+                } catch (_: Exception) {
+                    vpnStatus.text = "Could not decrypt the saved profile. No profile details were logged."
+                }
+            }
+        })
+        root.addView(Button(this).apply {
+            text = "Delete saved profile"
+            setOnClickListener {
+                try {
+                    LocalProfileStore(this@MainActivity).clear()
+                    vpnStatus.text = "Saved profile deleted from local app storage."
+                } catch (_: Exception) {
+                    vpnStatus.text = "Could not delete the saved profile."
+                }
+            }
+        })
         root.addView(TextView(this).apply {
-            text = "Input stays on this screen only. Do not share credentials in public issues."
+            text = "Profiles are encrypted on this device. Do not share credentials in public issues."
             textSize = 12f
             setPadding(0, 20, 0, 0)
         })
