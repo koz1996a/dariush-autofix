@@ -4,6 +4,9 @@ import android.app.Activity
 import android.content.Intent
 import android.net.VpnService
 import android.os.Bundle
+import android.widget.ScrollView
+import android.text.InputType
+import app.dariush.autofix.diagnostics.ProxyHttpsProbe
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -132,12 +135,41 @@ class MainActivity : Activity() {
                 }
             }
         })
+        val proxyPort = EditText(this).apply {
+            hint = "Local HTTP proxy port (running engine)"
+            inputType = InputType.TYPE_CLASS_NUMBER
+        }
+        root.addView(proxyPort)
+        root.addView(Button(this).apply {
+            text = "Test YouTube via local proxy"
+            setOnClickListener {
+                val port = proxyPort.text.toString().toIntOrNull()
+                if (port == null || port !in 1..65535) {
+                    vpnStatus.text = "Enter a valid local HTTP proxy port."
+                } else {
+                    val button = this
+                    button.isEnabled = false
+                    vpnStatus.text = "Testing local proxy..."
+                    Thread {
+                        val result = ProxyHttpsProbe.youtube(port)
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) {
+                                button.isEnabled = true
+                                vpnStatus.text = result.message +
+                                    (result.elapsedMs?.let { " ($it ms)" } ?: "") +
+                                    "\\nThis does not verify Android VPN routing."
+                            }
+                        }
+                    }.start()
+                }
+            }
+        })
         root.addView(TextView(this).apply {
             text = "Profiles are encrypted on this device. Do not share credentials in public issues."
             textSize = 12f
             setPadding(0, 20, 0, 0)
         })
-        setContentView(root)
+        setContentView(ScrollView(this).apply { addView(root) })
     }
 
     private fun requestVpnPermission() {
