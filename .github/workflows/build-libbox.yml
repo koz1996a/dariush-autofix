@@ -40,6 +40,8 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Install pinned Android SDK and NDK
         run: |
@@ -84,4 +86,3 @@ jobs:
             sing-box/BUILD-METADATA.txt
           if-no-files-found: error
           retention-days: 14
-
