@@ -29,6 +29,8 @@ android {
 }
 
 dependencies {
+    // Official sing-box v1.14.9 Android bindings, downloaded from the pinned CI build.
+    implementation(files("libs/libbox.aar"))
     testImplementation("junit:junit:4.13.2")
     // Use a real JSON implementation in local JVM tests instead of Android's stubbed android.jar.
     testImplementation("org.json:json:20250517")
