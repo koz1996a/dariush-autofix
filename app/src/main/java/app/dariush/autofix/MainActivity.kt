@@ -19,6 +19,7 @@ import app.dariush.autofix.core.LocalProfileStore
 import app.dariush.autofix.core.SubscriptionDecoder
 import app.dariush.autofix.core.SubscriptionFetcher
 import app.dariush.autofix.core.SingBoxConfigValidator
+import app.dariush.autofix.core.VlessProfileConverter
 
 class MainActivity : Activity() {
     private lateinit var vpnStatus: TextView
