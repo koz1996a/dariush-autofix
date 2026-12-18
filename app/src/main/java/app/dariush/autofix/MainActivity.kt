@@ -367,17 +367,17 @@ class MainActivity : Activity() {
         vpnStatus.text = "Preparing profile, applying full-device routes, and validating with sing-box..."
         Thread {
             val conversion = when {
-                rawInput.startsWith("vless://", ignoreCase = true) ->
+                rawInput.lineSequence().map(String::trim).any { it.startsWith("vless://", ignoreCase = true) } ->
                     VlessProfileConverter.convert(rawInput)
-                rawInput.startsWith("vmess://", ignoreCase = true) ->
+                rawInput.lineSequence().map(String::trim).any { it.startsWith("vmess://", ignoreCase = true) } ->
                     VmessProfileConverter.convert(rawInput).let {
                         VlessProfileConverter.Result(it.success, it.config, it.safeMessage)
                     }
-                rawInput.startsWith("trojan://", ignoreCase = true) ->
+                rawInput.lineSequence().map(String::trim).any { it.startsWith("trojan://", ignoreCase = true) } ->
                     TrojanProfileConverter.convert(rawInput).let {
                         VlessProfileConverter.Result(it.success, it.config, it.safeMessage)
                     }
-                rawInput.startsWith("ss://", ignoreCase = true) ->
+                rawInput.lineSequence().map(String::trim).any { it.startsWith("ss://", ignoreCase = true) } ->
                     ShadowsocksProfileConverter.convert(rawInput).let {
                         VlessProfileConverter.Result(it.success, it.config, it.safeMessage)
                     }
