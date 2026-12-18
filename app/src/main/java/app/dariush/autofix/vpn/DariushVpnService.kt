@@ -99,7 +99,7 @@ class DariushVpnService : VpnService() {
                 "startDefaultInterfaceMonitor", "closeDefaultInterfaceMonitor",
                 "startNeighborMonitor", "closeNeighborMonitor", "checkPlatformShell" -> null
                 "localDNSTransport" -> null
-                "getInterfaces" -> networkInterfacesList()
+                "getInterfaces" -> networkInterfacesIterator()
                 "readWIFIState" -> Class.forName("io.nekohasekai.libbox.WIFIState")
                     .getConstructor(String::class.java, String::class.java).newInstance("", "")
                 "findConnectionOwner" -> Class.forName("io.nekohasekai.libbox.ConnectionOwner")
@@ -268,6 +268,22 @@ class DariushVpnService : VpnService() {
         }
 
         return result
+    }
+
+    private fun networkInterfacesIterator(): Any {
+        val interfaces = networkInterfacesList()
+        val type = Class.forName("io.nekohasekai.libbox.NetworkInterfaceIterator")
+        var index = 0
+        return Proxy.newProxyInstance(type.classLoader, arrayOf(type), InvocationHandler { _, method, _ ->
+            when (method.name) {
+                "hasNext" -> index < interfaces.size
+                "next" -> interfaces.getOrNull(index++) ?: error("No more network interfaces.")
+                "toString" -> "DariushNetworkInterfaceIterator"
+                "equals" -> false
+                "hashCode" -> System.identityHashCode(interfaces)
+                else -> defaultValue(method.returnType)
+            }
+        })
     }
 
     private fun emptyIteratorProxy(className: String): Any {
