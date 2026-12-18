@@ -373,6 +373,14 @@ class MainActivity : Activity() {
                     VmessProfileConverter.convert(rawInput).let {
                         VlessProfileConverter.Result(it.success, it.config, it.safeMessage)
                     }
+                rawInput.startsWith("trojan://", ignoreCase = true) ->
+                    TrojanProfileConverter.convert(rawInput).let {
+                        VlessProfileConverter.Result(it.success, it.config, it.safeMessage)
+                    }
+                rawInput.startsWith("ss://", ignoreCase = true) ->
+                    ShadowsocksProfileConverter.convert(rawInput).let {
+                        VlessProfileConverter.Result(it.success, it.config, it.safeMessage)
+                    }
                 else -> null
             }
             val sourceConfig = when {
@@ -387,7 +395,7 @@ class MainActivity : Activity() {
                 app.dariush.autofix.core.FullTunnelPolicy.Result(
                     false,
                     safeMessage = conversion?.safeMessage
-                        ?: "Paste a complete sing-box JSON config or a supported VLESS link. Other URI formats are not yet converted."
+                        ?: "Paste a complete sing-box JSON config or a supported VLESS, VMess, Trojan, or Shadowsocks link."
                 )
             }
             val validation = if (policy.applied && policy.config != null) {
