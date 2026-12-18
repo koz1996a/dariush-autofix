@@ -2,6 +2,7 @@ package app.dariush.autofix.core
 
 import org.json.JSONObject
 import java.net.URI
+import java.util.Base64
 
 data class ProfileInspection(
     val recognized: Boolean,
