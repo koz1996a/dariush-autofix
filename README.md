@@ -14,8 +14,10 @@ The first milestone is a secure Android foundation and a testable engine archite
 - Conservatively recognize supported profile formats locally, with a 1 MiB input limit.
 - Save, reload, and delete a profile using Android Keystore-backed AES-GCM encryption.
 - Integrate a maintained Android VPN engine behind an adapter interface.
-- Measure DNS, TCP, TLS, tunnel establishment, HTTPS reachability, latency, throughput, and stability.
-- Verify YouTube reachability using HTTPS requests made through the VPN tunnel.
+- Distinguish TCP endpoint reachability from actual HTTPS traffic through the active Android VPN.
+- Verify HTTPS reachability through Android's active VPN network against independent endpoints.
+- Detect public IPv6 on the physical cellular/Wi-Fi network and use IPv4-only TUN routes when IPv6 is unavailable.
+- Measure DNS, TCP, TLS, tunnel establishment, latency, throughput, and stability.
 - Apply only known, reversible AutoFix actions; preserve originals and support rollback.
 - Keep secrets out of logs, analytics, CI artifacts, and repository history.
 
@@ -36,4 +38,8 @@ The Android app must request the system VPN permission through Android `VpnServi
 
 ## Current prototype scope
 
-The current prototype can inspect a pasted profile and save/reload/delete one profile encrypted on the device. It does **not** yet fetch subscription URLs, start a proxy engine, establish a VPN tunnel, or verify YouTube reachability. UI status messages intentionally distinguish permission granted from an active connection.
+The current feature branch includes profile import/conversion, encrypted local profile storage, the sing-box libbox Android service, full-device TUN routing, and an end-to-end HTTPS check bound to Android's active VPN network. The HTTPS check is the connectivity acceptance test; TCP reachability and a successful engine start are not treated as proof of working internet.
+
+When the physical network has no public IPv6 address, the full-tunnel policy removes the IPv6 TUN address and default route and configures IPv4-only routing. This avoids forcing IPv6 traffic into a carrier path that does not provide native IPv6. IPv6-only destinations will not be reachable in this mode.
+
+A build passing CI proves only that the APK compiles and unit tests pass. Real connectivity still needs to be tested on the target mobile carrier with a real profile.
