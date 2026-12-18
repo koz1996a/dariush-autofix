@@ -369,21 +369,16 @@ class MainActivity : Activity() {
         button.isEnabled = false
         vpnStatus.text = "Preparing profile, applying full-device routes, and validating with sing-box..."
         Thread {
-            val conversion = when {
+            data class PreparedProfile(val success: Boolean, val config: String?, val safeMessage: String)
+            val conversion: PreparedProfile? = when {
                 rawInput.lineSequence().map(String::trim).any { it.startsWith("vless://", ignoreCase = true) } ->
-                    VlessProfileConverter.convert(rawInput)
+                    VlessProfileConverter.convert(rawInput).let { PreparedProfile(it.success, it.config, it.safeMessage) }
                 rawInput.lineSequence().map(String::trim).any { it.startsWith("vmess://", ignoreCase = true) } ->
-                    VmessProfileConverter.convert(rawInput).let {
-                        VlessProfileConverter.Result(it.success, it.config, it.safeMessage)
-                    }
+                    VmessProfileConverter.convert(rawInput).let { PreparedProfile(it.success, it.config, it.safeMessage) }
                 rawInput.lineSequence().map(String::trim).any { it.startsWith("trojan://", ignoreCase = true) } ->
-                    TrojanProfileConverter.convert(rawInput).let {
-                        VlessProfileConverter.Result(it.success, it.config, it.safeMessage)
-                    }
+                    TrojanProfileConverter.convert(rawInput).let { PreparedProfile(it.success, it.config, it.safeMessage) }
                 rawInput.lineSequence().map(String::trim).any { it.startsWith("ss://", ignoreCase = true) } ->
-                    ShadowsocksProfileConverter.convert(rawInput).let {
-                        VlessProfileConverter.Result(it.success, it.config, it.safeMessage)
-                    }
+                    ShadowsocksProfileConverter.convert(rawInput).let { PreparedProfile(it.success, it.config, it.safeMessage) }
                 else -> null
             }
             val sourceConfig = when {
