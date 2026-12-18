@@ -1,3 +1,4 @@
+# Rebuild after adding the Android NetworkInterface factory binding.
 name: Build official sing-box libbox AAR
 
 on:
