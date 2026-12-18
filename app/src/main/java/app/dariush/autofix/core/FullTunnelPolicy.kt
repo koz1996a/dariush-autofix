@@ -67,6 +67,7 @@ object FullTunnelPolicy {
             // or explicit route exclusions from an imported profile.
             tun.remove("route_exclude_address")
             tun.remove("route_exclude_address_set")
+            tun.remove("route_address_set")
             tun.put("include_package", JSONArray())
             tun.put("exclude_package", JSONArray())
 
