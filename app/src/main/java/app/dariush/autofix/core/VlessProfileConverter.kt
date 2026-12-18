@@ -14,12 +14,18 @@ object VlessProfileConverter {
     data class Result(val success: Boolean, val config: String? = null, val safeMessage: String)
 
     fun convert(raw: String): Result {
-        // Clipboard managers and chat apps sometimes wrap a URI across lines or
-        // insert spaces. VLESS URI syntax does not permit literal whitespace, so
-        // remove formatting whitespace before parsing; percent-encoded data stays intact.
-        val input = raw.filterNot { it.isWhitespace() }
+        // A pasted subscription may contain many URI lines (often alternating
+        // VLESS and Trojan endpoints). This converter handles one VLESS profile,
+        // so select the first complete VLESS line instead of concatenating profiles.
+        // For a single URI wrapped by a clipboard, retain the legacy whitespace cleanup.
+        val lines = raw.lineSequence().map(String::trim).filter(String::isNotEmpty).toList()
+        val vlessLines = lines.filter { it.startsWith("vless://", ignoreCase = true) }
+        val selectedFromBatch = vlessLines.size > 1
+        val candidate = vlessLines.firstOrNull() ?: lines.firstOrNull() ?: raw
+        val input = if (vlessLines.isNotEmpty()) candidate.filterNot { it.isWhitespace() }
+            else raw.filterNot { it.isWhitespace() }
         if (!input.startsWith("vless://", ignoreCase = true)) {
-            return Result(false, safeMessage = "A VLESS URI is required.")
+            return Result(false, safeMessage = "A VLESS URI is required. Trojan and other URI schemes are not yet converted.")
         }
         if (input.length > MAX_URI_LENGTH) {
             return Result(false, safeMessage = "The VLESS link is too long to process safely.")
@@ -116,7 +122,12 @@ object VlessProfileConverter {
                     .put("auto_detect_interface", true)
                     .put("final", "proxy"))
 
-            Result(true, root.toString(), "VLESS link converted to sing-box JSON. Validate it before starting the VPN.")
+            val message = if (selectedFromBatch) {
+                "Selected the first VLESS profile from ${vlessLines.size} VLESS entries. Other profiles and Trojan entries were not selected. Validate before starting the VPN."
+            } else {
+                "VLESS link converted to sing-box JSON. Validate it before starting the VPN."
+            }
+            Result(true, root.toString(), message)
         } catch (_: Exception) {
             Result(false, safeMessage = "The VLESS link could not be parsed. Check that the complete URI was copied.")
         }
