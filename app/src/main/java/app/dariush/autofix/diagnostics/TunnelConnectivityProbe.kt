@@ -20,12 +20,12 @@ object TunnelConnectivityProbe {
 
     fun test(context: Context): Report {
         val manager = context.getSystemService(ConnectivityManager::class.java)
-            ?: return Report(false, 0, 0, emptyList(), "Android network service is unavailable.")
+            ?: return Report(false, 0, 0, emptyList(), "سرویس شبکه اندروید در دسترس نیست.")
         val network = manager.activeNetwork
-            ?: return Report(false, 0, targets.size, emptyList(), "No active network. Connect the VPN first.")
+            ?: return Report(false, 0, targets.size, emptyList(), "هیچ شبکه فعالی پیدا نشد. ابتدا VPN را وصل کنید.")
         val capabilities = manager.getNetworkCapabilities(network)
         if (capabilities == null || !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
-            return Report(false, 0, targets.size, emptyList(), "Android does not report an active VPN network. A successful server ping is not enough.")
+            return Report(false, 0, targets.size, emptyList(), "اندروید VPN فعالی گزارش نمی‌کند. موفقیت تست پورت سرور به‌تنهایی کافی نیست.")
         }
 
         val items = targets.map { target ->
@@ -42,10 +42,10 @@ object TunnelConnectivityProbe {
                 val elapsed = (System.nanoTime() - start) / 1_000_000
                 val passed = code in target.expected
                 Item(URL(target.url).host, passed, code, elapsed,
-                    if (passed) "HTTPS response received through active VPN" else "Unexpected HTTP status: $code")
+                    if (passed) "پاسخ HTTPS از داخل VPN دریافت شد" else "کد پاسخ غیرمنتظره HTTPS: $code")
             } catch (failure: Exception) {
                 Item(URL(target.url).host, false, null, null,
-                    "HTTPS request failed (${failure.javaClass.simpleName})")
+                    "درخواست HTTPS ناموفق بود (${failure.javaClass.simpleName})")
             } finally {
                 connection?.disconnect()
             }
@@ -53,14 +53,14 @@ object TunnelConnectivityProbe {
 
         val passed = items.count { it.passed }
         val lines = items.joinToString("\n") { item ->
-            val state = if (item.passed) "OK" else "FAILED"
-            val timing = item.elapsedMs?.let { " ${it} ms" } ?: ""
+            val state = if (item.passed) "موفق" else "ناموفق"
+            val timing = item.elapsedMs?.let { " ${it} میلی‌ثانیه" } ?: ""
             "${item.host}: ${state}${timing}"
         }
         val summary = when {
-            passed == targets.size -> "VPN is active and all HTTPS checks passed through it.\n$lines"
-            passed > 0 -> "VPN is active, but only $passed/${targets.size} HTTPS checks passed. Partial connectivity, not a fully working VPN.\n$lines"
-            else -> "VPN is active, but no HTTPS check completed through it. Tunnel handshake/port may work while web traffic, DNS, routing, or the exit server is failing.\n$lines"
+            passed == targets.size -> "VPN فعال است و هر سه آزمایش HTTPS از داخل تونل موفق شدند.\n$lines"
+            passed > 0 -> "VPN فعال است، اما فقط $passed از ${targets.size} آزمایش HTTPS موفق شد. اتصال ناقص است و هنوز VPN سالم تأیید نشده.\n$lines"
+            else -> "VPN فعال است، اما هیچ آزمایش HTTPS از داخل تونل موفق نشد. ممکن است پورت یا دست‌دهی تونل برقرار باشد ولی ترافیک وب، DNS، مسیریابی یا سرور خروجی مشکل داشته باشد.\n$lines"
         }
         return Report(true, passed, targets.size, items, summary)
     }
