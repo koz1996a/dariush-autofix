@@ -16,6 +16,22 @@ class ProfileParserTest {
     }
 
     @Test
+    fun recognizesValidVmessBase64Json() {
+        val json = """{"add":"example.com","port":443,"id":"00000000-0000-0000-0000-000000000001"}"""
+        val payload = java.util.Base64.getEncoder().encodeToString(json.toByteArray(Charsets.UTF_8))
+        val result = ProfileParser.inspect("vmess://$payload")
+        assertTrue(result.recognized)
+        assertEquals("vmess", result.format)
+        assertFalse(result.safeSummary.contains("example.com"))
+    }
+
+    @Test
+    fun rejectsMalformedVmessPayload() {
+        val result = ProfileParser.inspect("vmess://not-base64")
+        assertFalse(result.recognized)
+    }
+
+    @Test
     fun recognizesSingBoxJson() {
         val result = ProfileParser.inspect("""{"outbounds":[{"type":"direct","tag":"direct"}]}""")
         assertTrue(result.recognized)
