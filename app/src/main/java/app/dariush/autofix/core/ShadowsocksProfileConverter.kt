@@ -47,22 +47,27 @@ object ShadowsocksProfileConverter {
     }
 
     private fun parseUri(line: String): URI? {
-        val initial = try { URI(line) } catch (_: Exception) { return null }
-        if (!initial.host.isNullOrBlank()) {
-            val info = initial.rawUserInfo ?: return null
-            // SIP002 form: base64(method:password)@host:port
-            if (!info.contains(':')) {
-                val decoded = decodeBase64(info) ?: return null
-                if (!decoded.contains(':')) return null
-                return URI("ss://" + encodeUserInfo(decoded) + "@" + initial.rawAuthority!!.substringAfterLast('@') +
-                    (initial.rawQuery?.let { "?$it" } ?: "") + (initial.rawFragment?.let { "#$it" } ?: ""))
-            }
-            return initial
+        val body = line.substringAfter("://")
+        val fragmentFree = body.substringBefore('#')
+        val query = fragmentFree.substringAfter('?', "")
+        val authorityPart = fragmentFree.substringBefore('?')
+        val at = authorityPart.lastIndexOf('@')
+        if (at >= 0) {
+            val encodedUserInfo = authorityPart.substring(0, at)
+            val hostPort = authorityPart.substring(at + 1)
+            val decodedUserInfo = if (encodedUserInfo.contains(':')) decode(encodedUserInfo)
+                else decodeBase64(encodedUserInfo) ?: return null
+            if (!decodedUserInfo.contains(':')) return null
+            val normalized = "ss://" + encodeUserInfo(decodedUserInfo) + "@" + hostPort +
+                (if (query.isNotEmpty()) "?$query" else "")
+            return try { URI(normalized) } catch (_: Exception) { null }
         }
         // Legacy SIP002 form: ss://BASE64(method:password@host:port)
-        val payload = line.substringAfter("://").substringBefore('#').substringBefore('?')
-        val decoded = decodeBase64(payload) ?: return null
-        return try { URI("ss://$decoded") } catch (_: Exception) { null }
+        val decoded = decodeBase64(authorityPart) ?: return null
+        if (!decoded.substringBefore('@').contains(':') || !decoded.contains('@')) return null
+        return try {
+            URI("ss://$decoded" + (if (query.isNotEmpty()) "?$query" else ""))
+        } catch (_: Exception) { null }
     }
 
     private fun encodeUserInfo(value: String): String = java.net.URLEncoder
