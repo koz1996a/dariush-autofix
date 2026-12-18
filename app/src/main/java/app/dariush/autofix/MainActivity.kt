@@ -22,6 +22,9 @@ import app.dariush.autofix.core.SubscriptionDecoder
 import app.dariush.autofix.core.SubscriptionFetcher
 import app.dariush.autofix.core.SingBoxConfigValidator
 import app.dariush.autofix.core.VlessProfileConverter
+import app.dariush.autofix.core.VmessProfileConverter
+import app.dariush.autofix.core.TrojanProfileConverter
+import app.dariush.autofix.core.ShadowsocksProfileConverter
 
 class MainActivity : Activity() {
     private lateinit var vpnStatus: TextView
