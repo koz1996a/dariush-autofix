@@ -301,14 +301,9 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.rgb(15, 20, 28))
             addView(page)
         })
-        requestVpnPermissionButton()
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
-
-    private fun requestVpnPermissionButton() {
-        // Permission is requested only when the user taps Connect.
-    }
 
     private fun requestVpnPermission() {
         val intent = VpnService.prepare(this)
