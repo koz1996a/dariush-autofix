@@ -27,8 +27,9 @@ object VlessProfileConverter {
         // continuation lines, but stop when the next URI scheme starts.
         val candidate = if (firstVlessIndex != null) {
             lines.drop(firstVlessIndex)
-                .takeWhileIndexed { index, line -> index == 0 || !uriStart.containsMatchIn(line) }
-                .joinToString("")
+                .mapIndexed { index, line -> index to line }
+                .takeWhile { (index, line) -> index == 0 || !uriStart.containsMatchIn(line) }
+                .joinToString("") { it.second }
         } else {
             lines.firstOrNull() ?: raw
         }
