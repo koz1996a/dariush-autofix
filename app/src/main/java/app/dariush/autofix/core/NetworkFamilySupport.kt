@@ -11,7 +11,7 @@ object NetworkFamilySupport {
 
     fun detect(context: Context): Result {
         val manager = context.getSystemService(ConnectivityManager::class.java)
-            ?: return Result(false, "unknown", "Physical network information unavailable; using IPv4-only routing.")
+            ?: return Result(false, "unknown", "اطلاعات شبکه فیزیکی در دسترس نیست؛ حالت فقط IPv4 انتخاب شد.")
         val active = manager.activeNetwork
         val candidates = manager.allNetworks.mapNotNull { network ->
             val capabilities = manager.getNetworkCapabilities(network) ?: return@mapNotNull null
@@ -22,7 +22,7 @@ object NetworkFamilySupport {
         }.sortedByDescending { it.first == active }
 
         val selected = candidates.firstOrNull()
-            ?: return Result(false, "offline", "No physical internet network detected; using IPv4-only routing.")
+            ?: return Result(false, "offline", "شبکه فیزیکی دارای اینترنت پیدا نشد؛ حالت فقط IPv4 به‌عنوان پیش‌فرض امن انتخاب شد.")
         val (_, capabilities, properties) = selected
         val hasPublicIpv6 = properties.linkAddresses.any { link ->
             val address = link.address as? Inet6Address ?: return@any false
@@ -38,9 +38,9 @@ object NetworkFamilySupport {
             else -> "other"
         }
         val detail = if (hasPublicIpv6) {
-            "Physical $type network has public IPv6; dual-stack routing enabled."
+            "شبکه فیزیکی $type دارای IPv6 عمومی است؛ مسیریابی دوگانه فعال می‌شود."
         } else {
-            "Physical $type network has no public IPv6; IPv6 routes disabled and IPv4-only routing enabled."
+            "شبکه فیزیکی $type فاقد IPv6 عمومی است؛ مسیرهای IPv6 غیرفعال و حالت فقط IPv4 فعال می‌شود."
         }
         return Result(hasPublicIpv6, type, detail)
     }
