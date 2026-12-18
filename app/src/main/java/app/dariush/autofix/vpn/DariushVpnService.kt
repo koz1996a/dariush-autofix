@@ -257,11 +257,11 @@ class DariushVpnService : VpnService() {
                     physical.index,
                     mtu,
                     name,
-                    addresses,
+                    addresses.joinToString("\n"),
                     flags,
                     type,
-                    dns,
-                    gateways,
+                    dns.joinToString("\n"),
+                    gateways.joinToString("\n"),
                     metered
                 )
             )
