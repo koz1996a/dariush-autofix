@@ -35,17 +35,18 @@ jobs:
           path = Path("experimental/libbox/platform.go")
           source = path.read_text()
           marker = "type NetworkInterfaceIterator interface {"
+          source = source.replace("import C \"github.com/sagernet/sing-box/constant\"", "import (\\n\\tC \"github.com/sagernet/sing-box/constant\"\\n\\t\"strings\"\\n)")
           factory = """// NewNetworkInterface constructs a NetworkInterface for Android platform bindings.
-          func NewNetworkInterface(index int32, mtu int32, name string, addresses []string, flags int32, interfaceType int32, dnsServer []string, gateway []string, metered bool) *NetworkInterface {
+          func NewNetworkInterface(index int32, mtu int32, name string, addresses string, flags int32, interfaceType int32, dnsServer string, gateway string, metered bool) *NetworkInterface {
               return &NetworkInterface{
                   Index: index,
                   MTU: mtu,
                   Name: name,
-                  Addresses: newIterator(addresses),
+                  Addresses: newIterator(strings.Split(addresses, "\\n")),
                   Flags: flags,
                   Type: interfaceType,
-                  DNSServer: newIterator(dnsServer),
-                  Gateway: newIterator(gateway),
+                  DNSServer: newIterator(strings.Split(dnsServer, "\\n")),
+                  Gateway: newIterator(strings.Split(gateway, "\\n")),
                   Metered: metered,
               }
           }
