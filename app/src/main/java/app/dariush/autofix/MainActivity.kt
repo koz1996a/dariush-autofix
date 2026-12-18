@@ -322,7 +322,7 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             if (result.profiles.isNotEmpty()) {
-                                profileInput.setText(result.profiles.joinToString("\\n"))
+                                profileInput.setText(result.profiles.joinToString("\n"))
                             }
                             vpnStatus.text = "${source.name}: ${result.safeSummary} پروفایل‌های واردشده هنوز باید جداگانه تست شوند."
                         }
