@@ -366,10 +366,14 @@ class MainActivity : Activity() {
         button.isEnabled = false
         vpnStatus.text = "Preparing profile, applying full-device routes, and validating with sing-box..."
         Thread {
-            val conversion = if (rawInput.startsWith("vless://", ignoreCase = true)) {
-                VlessProfileConverter.convert(rawInput)
-            } else {
-                null
+            val conversion = when {
+                rawInput.startsWith("vless://", ignoreCase = true) ->
+                    VlessProfileConverter.convert(rawInput)
+                rawInput.startsWith("vmess://", ignoreCase = true) ->
+                    VmessProfileConverter.convert(rawInput).let {
+                        VlessProfileConverter.Result(it.success, it.config, it.safeMessage)
+                    }
+                else -> null
             }
             val sourceConfig = when {
                 conversion != null && conversion.success -> conversion.config.orEmpty()
