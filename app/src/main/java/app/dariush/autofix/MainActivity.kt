@@ -1,6 +1,7 @@
 package app.dariush.autofix
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.net.VpnService
 import android.os.Bundle
@@ -207,6 +208,9 @@ class MainActivity : Activity() {
                 }
             } catch (_: Exception) { vpnStatus.text = "خواندن کانفیگ ذخیره‌شده ناموفق بود." }
         }
+        addAction(profilePanel, "مخزن‌های رایگان کانفیگ") {
+            showPublicSources()
+        }
         page.addView(profilePanel)
 
         page.addView(sectionTitle("ابزارهای بررسی و تعمیر"))
@@ -304,6 +308,30 @@ class MainActivity : Activity() {
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun showPublicSources() {
+        val sources = app.dariush.autofix.core.PublicSubscriptionSources.all
+        AlertDialog.Builder(this)
+            .setTitle("مخزن‌های عمومی و رایگان")
+            .setItems(sources.map { it.name }.toTypedArray()) { _, index ->
+                val source = sources[index]
+                profileInput.setText(source.url)
+                vpnStatus.text = "در حال دریافت از ${source.name} ..."
+                Thread {
+                    val result = SubscriptionFetcher.fetch(source.url)
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            if (result.profiles.isNotEmpty()) {
+                                profileInput.setText(result.profiles.joinToString("\\n"))
+                            }
+                            vpnStatus.text = "${source.name}: ${result.safeSummary} پروفایل‌های واردشده هنوز باید جداگانه تست شوند."
+                        }
+                    }
+                }.start()
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
 
     private fun requestVpnPermission() {
         val intent = VpnService.prepare(this)
