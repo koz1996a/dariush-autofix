@@ -50,6 +50,29 @@ object ProfileParser {
             )
         }
 
+        if (input.startsWith("vmess://", ignoreCase = true)) {
+            val encoded = input.substringAfter("://").substringBefore("#").trim()
+            val decoded = try {
+                String(Base64.getDecoder().decode(encoded), Charsets.UTF_8)
+            } catch (_: IllegalArgumentException) {
+                try { String(Base64.getUrlDecoder().decode(encoded), Charsets.UTF_8) }
+                catch (_: IllegalArgumentException) { "" }
+            }
+            return try {
+                val vmess = JSONObject(decoded)
+                val host = vmess.optString("add", vmess.optString("address", ""))
+                val port = vmess.optInt("port", 0)
+                val id = vmess.optString("id", "")
+                if (host.isNotBlank() && port in 1..65535 && id.isNotBlank()) {
+                    ProfileInspection(true, "vmess", "Recognized VMess profile structure. Conversion and connection support are checked separately.")
+                } else {
+                    ProfileInspection(false, "vmess", "VMess profile is missing required server fields.")
+                }
+            } catch (_: Exception) {
+                ProfileInspection(false, "vmess", "VMess payload is not valid Base64 JSON.")
+            }
+        }
+
         return try {
             val uri = URI(input)
             val scheme = uri.scheme?.lowercase()
