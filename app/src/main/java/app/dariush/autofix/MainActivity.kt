@@ -9,6 +9,8 @@ import android.graphics.Color
 import android.widget.ScrollView
 import android.text.InputType
 import app.dariush.autofix.diagnostics.ProxyHttpsProbe
+import app.dariush.autofix.diagnostics.TunnelConnectivityProbe
+import app.dariush.autofix.core.NetworkFamilySupport
 import app.dariush.autofix.vpn.DariushVpnService
 import android.widget.Button
 import android.widget.EditText
@@ -218,12 +220,25 @@ class MainActivity : Activity() {
 
         page.addView(sectionTitle("ابزارهای بررسی و تعمیر"))
         val toolsPanel = panel()
-        addAction(toolsPanel, "تست پورت و دسترسی سرور") { button ->
+        addAction(toolsPanel, "تست اولیه پورت سرور (TCP؛ نه تست اینترنت)") { button ->
             val raw = profileInput.text.toString()
             button.isEnabled = false
             vpnStatus.text = "در حال تست پورت‌های سرور..."
             Thread {
                 val report = EndpointProbe.test(raw)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        button.isEnabled = true
+                        vpnStatus.text = report.summary
+                    }
+                }
+            }.start()
+        }
+        addAction(toolsPanel, "تست واقعی اینترنت از داخل VPN") { button ->
+            button.isEnabled = false
+            vpnStatus.text = "در حال آزمایش HTTPS از مسیر VPN فعال..."
+            Thread {
+                val report = TunnelConnectivityProbe.test(this@MainActivity)
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
                         button.isEnabled = true
@@ -253,9 +268,13 @@ class MainActivity : Activity() {
             }.start()
         }
         addAction(toolsPanel, "اعمال مسیر‌دهی تمام‌ترافیک") {
-            val result = app.dariush.autofix.core.FullTunnelPolicy.apply(profileInput.text.toString())
+            val networkFamily = NetworkFamilySupport.detect(this@MainActivity)
+            val result = app.dariush.autofix.core.FullTunnelPolicy.apply(
+                profileInput.text.toString(),
+                networkFamily.supportsIpv6
+            )
             if (result.applied && result.config != null) profileInput.setText(result.config)
-            vpnStatus.text = result.safeMessage
+            vpnStatus.text = result.safeMessage + "\n" + networkFamily.detail
         }
         addAction(toolsPanel, "حذف کانفیگ ذخیره‌شده") {
             try {
@@ -387,8 +406,9 @@ class MainActivity : Activity() {
                 rawInput.startsWith("{") -> rawInput
                 else -> ""
             }
+            val networkFamily = NetworkFamilySupport.detect(this@MainActivity)
             val policy = if (sourceConfig.isNotEmpty()) {
-                app.dariush.autofix.core.FullTunnelPolicy.apply(sourceConfig)
+                app.dariush.autofix.core.FullTunnelPolicy.apply(sourceConfig, networkFamily.supportsIpv6)
             } else {
                 app.dariush.autofix.core.FullTunnelPolicy.Result(
                     false,
@@ -413,6 +433,7 @@ class MainActivity : Activity() {
                     return@runOnUiThread
                 }
                 pendingVpnConfig = policy.config
+                vpnStatus.text = policy.safeMessage + "\n" + networkFamily.detail
                 val permissionIntent = VpnService.prepare(this@MainActivity)
                 if (permissionIntent == null) {
                     startPendingVpn()
