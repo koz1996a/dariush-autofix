@@ -14,6 +14,7 @@ class FullTunnelPolicyTest {
               "inbounds": [{
                 "type": "tun",
                 "auto_route": false,
+                "address": ["172.19.0.1/30", "fdfe:dcba:9876::1/126"],
                 "route_address": ["10.0.0.0/8"],
                 "route_exclude_address": ["192.168.0.0/16"],
                 "include_package": ["com.example.allowed"],
@@ -21,23 +22,41 @@ class FullTunnelPolicyTest {
               }]
             }
         """.trimIndent()
-
-        val result = FullTunnelPolicy.apply(input)
+        val result = FullTunnelPolicy.apply(input, supportsIpv6 = true)
         assertTrue(result.applied)
         val tun = JSONObject(result.config!!).getJSONArray("inbounds").getJSONObject(0)
         assertTrue(tun.getBoolean("auto_route"))
         assertTrue(tun.getBoolean("strict_route"))
-        assertEquals(
-            listOf("0.0.0.0/0", "::/0"),
-            (0 until tun.getJSONArray("route_address").length()).map {
-                tun.getJSONArray("route_address").getString(it)
-            }
-        )
+        assertEquals(listOf("0.0.0.0/0", "::/0"),
+            (0 until tun.getJSONArray("route_address").length()).map { tun.getJSONArray("route_address").getString(it) })
         assertFalse(tun.has("route_exclude_address"))
         assertFalse(tun.has("route_exclude_address_set"))
         assertEquals(0, tun.getJSONArray("include_package").length())
         assertEquals(0, tun.getJSONArray("exclude_package").length())
         assertTrue(result.safeMessage.contains("not been started"))
+    }
+
+    @Test
+    fun ipv4OnlyModeRemovesIpv6TunAddressAndDefaultRoute() {
+        val input = """
+            {"inbounds":[{"type":"tun","address":["172.19.0.1/30","fdfe:dcba:9876::1/126"]}]}
+        """.trimIndent()
+        val result = FullTunnelPolicy.apply(input, supportsIpv6 = false)
+        assertTrue(result.applied)
+        val tun = JSONObject(result.config!!).getJSONArray("inbounds").getJSONObject(0)
+        assertEquals(listOf("172.19.0.1/30"),
+            (0 until tun.getJSONArray("address").length()).map { tun.getJSONArray("address").getString(it) })
+        assertEquals(listOf("0.0.0.0/0"),
+            (0 until tun.getJSONArray("route_address").length()).map { tun.getJSONArray("route_address").getString(it) })
+        assertTrue(result.safeMessage.contains("IPv4-only"))
+    }
+
+    @Test
+    fun ipv4OnlyModeRejectsTunWithoutIpv4Address() {
+        val input = """{"inbounds":[{"type":"tun","address":["fdfe:dcba:9876::1/126"]}]}"""
+        val result = FullTunnelPolicy.apply(input, supportsIpv6 = false)
+        assertFalse(result.applied)
+        assertTrue(result.config == null)
     }
 
     @Test
@@ -49,9 +68,7 @@ class FullTunnelPolicyTest {
 
     @Test
     fun rejectsAmbiguousMultipleTunInbounds() {
-        val result = FullTunnelPolicy.apply(
-            """{"inbounds":[{"type":"tun"},{"type":"tun"}]}"""
-        )
+        val result = FullTunnelPolicy.apply("""{"inbounds":[{"type":"tun"},{"type":"tun"}]}""")
         assertFalse(result.applied)
         assertTrue(result.config == null)
     }
