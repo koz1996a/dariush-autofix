@@ -19,11 +19,21 @@ object VlessProfileConverter {
         // so select the first complete VLESS line instead of concatenating profiles.
         // For a single URI wrapped by a clipboard, retain the legacy whitespace cleanup.
         val lines = raw.lineSequence().map(String::trim).filter(String::isNotEmpty).toList()
-        val vlessLines = lines.filter { it.startsWith("vless://", ignoreCase = true) }
-        val selectedFromBatch = vlessLines.size > 1
-        val candidate = vlessLines.firstOrNull() ?: lines.firstOrNull() ?: raw
-        val input = if (vlessLines.isNotEmpty()) candidate.filterNot { it.isWhitespace() }
-            else raw.filterNot { it.isWhitespace() }
+        val uriStart = Regex("^[a-z][a-z0-9+.-]*://", RegexOption.IGNORE_CASE)
+        val vlessIndexes = lines.indices.filter { lines[it].startsWith("vless://", ignoreCase = true) }
+        val selectedFromBatch = vlessIndexes.size > 1
+        val firstVlessIndex = vlessIndexes.firstOrNull()
+        // A clipboard may wrap one long URI over several physical lines. Join
+        // continuation lines, but stop when the next URI scheme starts.
+        val candidate = if (firstVlessIndex != null) {
+            lines.drop(firstVlessIndex)
+                .takeWhileIndexed { index, line -> index == 0 || !uriStart.containsMatchIn(line) }
+                .joinToString("")
+        } else {
+            lines.firstOrNull() ?: raw
+        }
+        val input = candidate.filterNot { it.isWhitespace() }
+        val vlessCount = vlessIndexes.size
         if (!input.startsWith("vless://", ignoreCase = true)) {
             return Result(false, safeMessage = "A VLESS URI is required. Trojan and other URI schemes are not yet converted.")
         }
@@ -123,7 +133,7 @@ object VlessProfileConverter {
                     .put("final", "proxy"))
 
             val message = if (selectedFromBatch) {
-                "Selected the first VLESS profile from ${vlessLines.size} VLESS entries. Other profiles and Trojan entries were not selected. Validate before starting the VPN."
+                "Selected the first VLESS profile from ${vlessCount} VLESS entries. Other profiles and Trojan entries were not selected. Validate before starting the VPN."
             } else {
                 "VLESS link converted to sing-box JSON. Validate it before starting the VPN."
             }
