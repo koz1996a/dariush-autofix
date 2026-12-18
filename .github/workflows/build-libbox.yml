@@ -1,12 +1,10 @@
-# Rebuild after adding the Android NetworkInterface factory binding.
+# Rebuild the pinned libbox AAR for every source revision before Android CI.
 name: Build official sing-box libbox AAR
 
 on:
   workflow_dispatch:
   push:
     branches: ["develop/**", "feature/full-device-vpn-foundation"]
-    paths:
-      - ".github/workflows/build-libbox.yml"
 
 permissions:
   contents: read
