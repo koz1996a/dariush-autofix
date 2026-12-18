@@ -1,0 +1,158 @@
+# Rebuild the pinned libbox AAR for every source revision before Android CI.
+name: Build official sing-box libbox AAR
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["develop/**", "feature/full-device-vpn-foundation"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: libbox-aar-build
+  cancel-in-progress: false
+
+jobs:
+  build-libbox:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout pinned sing-box source
+        uses: actions/checkout@v4
+        with:
+          repository: SagerNet/sing-box
+          ref: v1.14.9
+          path: sing-box
+
+      - name: Add Android network interface factory for the pinned libbox API
+        working-directory: sing-box
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("experimental/libbox/platform.go")
+          source = path.read_text()
+          marker = "type NetworkInterfaceIterator interface {"
+          source = source.replace("import C \"github.com/sagernet/sing-box/constant\"", "import C \"github.com/sagernet/sing-box/constant\"" + chr(10) + "import \"strings\"")
+          factory = """// NewNetworkInterface constructs a NetworkInterface for Android platform bindings.
+          func NewNetworkInterface(index int32, mtu int32, name string, addresses string, flags int32, interfaceType int32, dnsServer string, gateway string, metered bool) *NetworkInterface {
+              return &NetworkInterface{
+                  Index: index,
+                  MTU: mtu,
+                  Name: name,
+                  Addresses: newIterator(strings.Split(addresses, "\\n")),
+                  Flags: flags,
+                  Type: interfaceType,
+                  DNSServer: newIterator(strings.Split(dnsServer, "\\n")),
+                  Gateway: newIterator(strings.Split(gateway, "\\n")),
+                  Metered: metered,
+              }
+          }
+
+          """
+          if "func NewNetworkInterface(" not in source:
+              if marker not in source:
+                  raise SystemExit("NetworkInterfaceIterator declaration not found")
+              source = source.replace(marker, factory + marker, 1)
+              path.write_text(source)
+          PY
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.0'
+          cache-dependency-path: sing-box/go.sum
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install pinned Android SDK and NDK
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;28.0.13004108'
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.0.13004108" >> "$GITHUB_ENV"
+          echo "NDK=$ANDROID_HOME/ndk/28.0.13004108" >> "$GITHUB_ENV"
+
+      - name: Install pinned SagerNet gomobile tools
+        run: |
+          go install github.com/sagernet/gomobile/cmd/gomobile@v0.1.13
+          go install github.com/sagernet/gomobile/cmd/gobind@v0.1.13
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          gomobile init
+
+      - name: Build libbox AARs from sing-box v1.14.9
+        working-directory: sing-box
+        env:
+          JAVA_HOME: ${{ env.JAVA_HOME }}
+        run: |
+          go run ./cmd/internal/build_libbox -target android
+          test -s libbox.aar
+          test -s libbox-legacy.aar
+          sha256sum libbox.aar libbox-legacy.aar | tee SHA256SUMS
+          {
+            echo "sing-box_tag=v1.14.9"
+            echo "sing-box_commit=$(git rev-parse HEAD)"
+            echo "go_version=$(go version)"
+            echo "gomobile_version=$(gomobile version)"
+            echo "ndk_version=28.0.13004108"
+            echo "jdk_version=17"
+          } > BUILD-METADATA.txt
+
+      - name: Inspect generated Android API
+        working-directory: sing-box
+        run: |
+          unzip -p libbox.aar classes.jar > /tmp/libbox-classes.jar
+          javap -classpath /tmp/libbox-classes.jar io.nekohasekai.libbox.Libbox
+          javap -classpath /tmp/libbox-classes.jar io.nekohasekai.libbox.NetworkInterface
+
+      - name: Upload generated AARs and provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: libbox-android-v1.14.9
+          path: |
+            sing-box/libbox.aar
+            sing-box/libbox-legacy.aar
+            sing-box/SHA256SUMS
+            sing-box/BUILD-METADATA.txt
+          if-no-files-found: error
+          retention-days: 14
+
+  build-android:
+    needs: build-libbox
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the same source revision
+        uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+      - name: Download AAR built by this workflow
+        uses: actions/download-artifact@v4
+        with:
+          name: libbox-android-v1.14.9
+          path: app/libs
+      - name: Verify native library
+        run: test -s app/libs/libbox.aar
+      - name: Build and test Android app
+        run: gradle testDebugUnitTest assembleDebug
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: dariush-autofix-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7

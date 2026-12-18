@@ -11,7 +11,8 @@ The first milestone is a secure Android foundation and a testable engine archite
 ## Planned capabilities
 
 - Import subscription URLs and individual supported proxy profiles.
-- Parse and validate profiles locally; never commit imported profiles or credentials.
+- Conservatively recognize supported profile formats locally, with a 1 MiB input limit.
+- Save, reload, and delete a profile using Android Keystore-backed AES-GCM encryption.
 - Integrate a maintained Android VPN engine behind an adapter interface.
 - Measure DNS, TCP, TLS, tunnel establishment, HTTPS reachability, latency, throughput, and stability.
 - Verify YouTube reachability using HTTPS requests made through the VPN tunnel.
@@ -31,3 +32,8 @@ The first milestone is a secure Android foundation and a testable engine archite
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
 
 The Android app must request the system VPN permission through Android `VpnService`. A successful build or tunnel handshake alone is not proof of usable internet access.
+
+
+## Current prototype scope
+
+The current prototype can inspect a pasted profile and save/reload/delete one profile encrypted on the device. It does **not** yet fetch subscription URLs, start a proxy engine, establish a VPN tunnel, or verify YouTube reachability. UI status messages intentionally distinguish permission granted from an active connection.
