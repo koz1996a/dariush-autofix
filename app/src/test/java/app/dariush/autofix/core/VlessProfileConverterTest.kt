@@ -56,6 +56,20 @@ class VlessProfileConverterTest {
     }
 
     @Test
+    fun selectsFirstVlessFromMultilineSubscriptionWithoutConcatenatingProfiles() {
+        val batch = """
+            vless://$validUuid@first.example.com:443?security=tls&type=ws&host=cdn.example.com&path=%2Fstream&sni=cdn.example.com&fp=ios
+            trojan://password@first.example.com:443?security=tls&type=ws
+            vless://$validUuid@second.example.com:443?security=tls&type=ws
+        """.trimIndent()
+        val result = VlessProfileConverter.convert(batch)
+        assertTrue(result.safeMessage, result.success)
+        val outbound = JSONObject(result.config!!).getJSONArray("outbounds").getJSONObject(0)
+        assertEquals("first.example.com", outbound.getString("server"))
+        assertTrue(result.safeMessage.contains("first VLESS profile"))
+    }
+
+    @Test
     fun rejectsUnsupportedTransport() {
         val result = VlessProfileConverter.convert("vless://$validUuid@example.com:443?security=none&type=grpc")
         assertFalse(result.success)
