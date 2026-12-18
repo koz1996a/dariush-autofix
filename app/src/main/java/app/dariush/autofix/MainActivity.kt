@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.net.VpnService
 import android.os.Bundle
+import android.graphics.Color
 import android.widget.ScrollView
 import android.text.InputType
 import app.dariush.autofix.diagnostics.ProxyHttpsProbe
@@ -28,211 +29,285 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = LinearLayout(this).apply {
+
+        val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(28, 36, 28, 28)
+            setPadding(dp(18), dp(18), dp(18), dp(28))
+            setBackgroundColor(Color.rgb(15, 20, 28))
+            layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
         }
-        root.addView(TextView(this).apply { text = "Dariush AutoFix"; textSize = 26f })
-        vpnStatus = TextView(this).apply {
-            textSize = 15f
-            text = "VPN engine: ready to initialize; disconnected."
-            setPadding(0, 20, 0, 20)
+        fun sectionTitle(value: String): TextView = TextView(this).apply {
+            text = value
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setPadding(0, dp(18), 0, dp(8))
         }
-        root.addView(vpnStatus)
-        root.addView(Button(this).apply {
-            text = "Grant Android VPN permission"
-            setOnClickListener { requestVpnPermission() }
+        fun panel(): LinearLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(28, 36, 48))
+                cornerRadius = dp(16).toFloat()
+            }
+        }
+        fun actionButton(label: String, onClick: (Button) -> Unit): Button =
+            Button(this).apply {
+                text = label
+                isAllCaps = false
+                textSize = 14f
+                setTextColor(Color.WHITE)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(Color.rgb(43, 57, 75))
+                    cornerRadius = dp(12).toFloat()
+                }
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                setOnClickListener { onClick(this) }
+            }
+        fun addAction(parent: LinearLayout, label: String, onClick: (Button) -> Unit) {
+            parent.addView(actionButton(label, onClick), LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(50)
+            ).apply { bottomMargin = dp(8) })
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        val brand = TextView(this).apply {
+            text = "Dariush AutoFix"
+            textSize = 23f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+        }
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(TextView(this).apply {
+            text = "●  sing-box"
+            textSize = 12f
+            setTextColor(Color.rgb(91, 196, 137))
+        })
+        page.addView(header)
+        page.addView(TextView(this).apply {
+            text = "مدیریت کانفیگ و اتصال امن"
+            textSize = 13f
+            setTextColor(Color.rgb(153, 166, 183))
+            setPadding(0, dp(4), 0, dp(18))
         })
 
-        root.addView(Button(this).apply {
-            text = "Start full-device VPN (sing-box JSON)"
+        val statusPanel = panel()
+        statusPanel.addView(TextView(this).apply {
+            text = "وضعیت اتصال"
+            textSize = 13f
+            setTextColor(Color.rgb(160, 174, 192))
+        })
+        vpnStatus = TextView(this).apply {
+            text = "آماده اتصال؛ هنوز متصل نشده‌اید"
+            textSize = 16f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        statusPanel.addView(vpnStatus)
+        page.addView(statusPanel)
+
+        val connectionPanel = panel()
+        val connect = Button(this).apply {
+            text = "اتصال VPN"
+            isAllCaps = false
+            textSize = 17f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(35, 132, 91))
+                cornerRadius = dp(16).toFloat()
+            }
             setOnClickListener { startFullDeviceVpn(this) }
-        })
-        root.addView(Button(this).apply {
-            text = "Stop VPN"
-            setOnClickListener {
-                startService(Intent(this@MainActivity, DariushVpnService::class.java).setAction(DariushVpnService.ACTION_STOP))
-                vpnStatus.text = "VPN stop requested."
+        }
+        connectionPanel.addView(connect, LinearLayout.LayoutParams(-1, dp(58)))
+        val stop = Button(this).apply {
+            text = "قطع اتصال"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(130, 54, 60))
+                cornerRadius = dp(12).toFloat()
             }
+            setOnClickListener {
+                startService(Intent(this@MainActivity, DariushVpnService::class.java)
+                    .setAction(DariushVpnService.ACTION_STOP))
+                vpnStatus.text = "درخواست قطع اتصال ارسال شد."
+            }
+        }
+        connectionPanel.addView(stop, LinearLayout.LayoutParams(-1, dp(48)).apply {
+            topMargin = dp(8)
         })
-        root.addView(TextView(this).apply {
-            text = "Paste profile links, subscription content, or an HTTPS subscription URL."
-            setPadding(0, 24, 0, 8)
+        page.addView(connectionPanel, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(12)
         })
+
+        page.addView(sectionTitle("کانفیگ فعال"))
+        val profilePanel = panel()
         profileInput = EditText(this).apply {
-            hint = "vless://…\\ntrojan://…\\nss://…\\n..."
+            hint = "لینک کانفیگ یا متن سابسکریپشن را وارد کنید\nvless://  •  vmess://  •  trojan://  •  ss://"
+            setHintTextColor(Color.rgb(130, 145, 164))
+            setTextColor(Color.WHITE)
+            textSize = 13f
             minLines = 4
-            maxLines = 8
+            maxLines = 7
+            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(19, 26, 36))
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1), Color.rgb(55, 69, 87))
+            }
+            setPadding(dp(12), dp(12), dp(12), dp(12))
         }
-        root.addView(profileInput)
-        root.addView(Button(this).apply {
-            text = "Import HTTPS subscription"
-            setOnClickListener {
-                val url = profileInput.text.toString().trim()
-                isEnabled = false
-                val button = this
-                vpnStatus.text = "Fetching subscription over HTTPS..."
-                Thread {
-                    val result = SubscriptionFetcher.fetch(url)
-                    runOnUiThread {
-                        if (!isFinishing && !isDestroyed) {
-                            button.isEnabled = true
-                            if (result.profiles.isNotEmpty() && profileInput.text.toString().trim() == url) {
-                                profileInput.setText(result.profiles.joinToString("\n"))
-                            }
-                            vpnStatus.text = result.safeSummary
+        profilePanel.addView(profileInput, LinearLayout.LayoutParams(-1, -2))
+        addAction(profilePanel, "＋  افزودن / واردکردن سابسکریپشن") { button ->
+            val url = profileInput.text.toString().trim()
+            button.isEnabled = false
+            vpnStatus.text = "در حال دریافت سابسکریپشن..."
+            Thread {
+                val result = SubscriptionFetcher.fetch(url)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        button.isEnabled = true
+                        if (result.profiles.isNotEmpty() && profileInput.text.toString().trim() == url) {
+                            profileInput.setText(result.profiles.joinToString("\n"))
                         }
-                    }
-                }.start()
-            }
-        })
-        root.addView(Button(this).apply {
-            text = "Decode subscription content"
-            setOnClickListener {
-                val result = SubscriptionDecoder.decode(profileInput.text.toString())
-                if (result.profiles.isNotEmpty()) {
-                    profileInput.setText(result.profiles.joinToString("\n"))
-                }
-                vpnStatus.text = result.safeSummary
-            }
-        })
-        root.addView(Button(this).apply {
-            text = "Inspect profile format"
-            setOnClickListener {
-                vpnStatus.text = ProfileParser.inspect(profileInput.text.toString()).safeSummary
-            }
-        })
-        root.addView(Button(this).apply {
-            text = "Inspect all profiles (batch)"
-            setOnClickListener {
-                vpnStatus.text = BatchProfileInspector.inspect(profileInput.text.toString()).safeSummary
-            }
-        })
-        root.addView(Button(this).apply {
-            text = "Test server ports (TCP)"
-            setOnClickListener {
-                val raw = profileInput.text.toString()
-                val button = this
-                button.isEnabled = false
-                vpnStatus.text = "Testing server endpoint ports... This does not start a VPN."
-                Thread {
-                    val report = EndpointProbe.test(raw)
-                    runOnUiThread {
-                        if (!isFinishing && !isDestroyed) {
-                            button.isEnabled = true
-                            vpnStatus.text = report.summary
-                        }
-                    }
-                }.start()
-            }
-        })
-        root.addView(Button(this).apply {
-            text = "Validate sing-box JSON config"
-            setOnClickListener {
-                val config = profileInput.text.toString()
-                val button = this
-                button.isEnabled = false
-                vpnStatus.text = "Validating configuration with official sing-box engine..."
-                Thread {
-                    val result = SingBoxConfigValidator.validate(this@MainActivity, config)
-                    runOnUiThread {
-                        if (!isFinishing && !isDestroyed) {
-                            button.isEnabled = true
-                            vpnStatus.text = result.safeMessage
-                        }
-                    }
-                }.start()
-            }
-        })
-        root.addView(Button(this).apply {
-            text = "Apply full-device VPN routing to sing-box JSON"
-            setOnClickListener {
-                val result = app.dariush.autofix.core.FullTunnelPolicy.apply(profileInput.text.toString())
-                if (result.applied && result.config != null) {
-                    profileInput.setText(result.config)
-                }
-                vpnStatus.text = result.safeMessage
-            }
-        })
-        root.addView(Button(this).apply {
-            text = "Save profile encrypted on this device"
-            setOnClickListener {
-                val raw = profileInput.text.toString()
-                val inspection = ProfileParser.inspect(raw)
-                if (!inspection.recognized) {
-                    vpnStatus.text = inspection.safeSummary
-                } else {
-                    try {
-                        LocalProfileStore(this@MainActivity).save(raw)
-                        vpnStatus.text = "Profile encrypted and saved on this device. It has not been tested or connected."
-                    } catch (_: Exception) {
-                        vpnStatus.text = "Could not save this profile securely. No connection was started."
+                        vpnStatus.text = result.safeSummary
                     }
                 }
+            }.start()
+        }
+        addAction(profilePanel, "خواندن متن سابسکریپشن") {
+            val result = SubscriptionDecoder.decode(profileInput.text.toString())
+            if (result.profiles.isNotEmpty()) profileInput.setText(result.profiles.joinToString("\n"))
+            vpnStatus.text = result.safeSummary
+        }
+        addAction(profilePanel, "ذخیره امن کانفیگ روی گوشی") {
+            val raw = profileInput.text.toString()
+            val inspection = ProfileParser.inspect(raw)
+            if (!inspection.recognized) vpnStatus.text = inspection.safeSummary
+            else try {
+                LocalProfileStore(this@MainActivity).save(raw)
+                vpnStatus.text = "کانفیگ به‌صورت رمزگذاری‌شده ذخیره شد؛ هنوز تست یا متصل نشده است."
+            } catch (_: Exception) {
+                vpnStatus.text = "ذخیره امن کانفیگ انجام نشد."
             }
-        })
-        root.addView(Button(this).apply {
-            text = "Load saved profile"
-            setOnClickListener {
-                try {
-                    val saved = LocalProfileStore(this@MainActivity).load()
-                    if (saved == null) {
-                        vpnStatus.text = "No saved profile is available on this device."
-                    } else {
-                        profileInput.setText(saved)
-                        vpnStatus.text = "Saved profile decrypted locally. It has not been tested or connected."
+        }
+        addAction(profilePanel, "بارگذاری کانفیگ ذخیره‌شده") {
+            try {
+                val saved = LocalProfileStore(this@MainActivity).load()
+                if (saved == null) vpnStatus.text = "کانفیگ ذخیره‌شده‌ای وجود ندارد."
+                else {
+                    profileInput.setText(saved)
+                    vpnStatus.text = "کانفیگ از حافظه امن بارگذاری شد."
+                }
+            } catch (_: Exception) { vpnStatus.text = "خواندن کانفیگ ذخیره‌شده ناموفق بود." }
+        }
+        page.addView(profilePanel)
+
+        page.addView(sectionTitle("ابزارهای بررسی و تعمیر"))
+        val toolsPanel = panel()
+        addAction(toolsPanel, "تست پورت و دسترسی سرور") { button ->
+            val raw = profileInput.text.toString()
+            button.isEnabled = false
+            vpnStatus.text = "در حال تست پورت‌های سرور..."
+            Thread {
+                val report = EndpointProbe.test(raw)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        button.isEnabled = true
+                        vpnStatus.text = report.summary
                     }
-                } catch (_: Exception) {
-                    vpnStatus.text = "Could not decrypt the saved profile. No profile details were logged."
                 }
-            }
-        })
-        root.addView(Button(this).apply {
-            text = "Delete saved profile"
-            setOnClickListener {
-                try {
-                    LocalProfileStore(this@MainActivity).clear()
-                    vpnStatus.text = "Saved profile deleted from local app storage."
-                } catch (_: Exception) {
-                    vpnStatus.text = "Could not delete the saved profile."
+            }.start()
+        }
+        addAction(toolsPanel, "بررسی همه کانفیگ‌ها") {
+            vpnStatus.text = BatchProfileInspector.inspect(profileInput.text.toString()).safeSummary
+        }
+        addAction(toolsPanel, "بررسی فرمت کانفیگ") {
+            vpnStatus.text = ProfileParser.inspect(profileInput.text.toString()).safeSummary
+        }
+        addAction(toolsPanel, "اعتبارسنجی JSON با sing-box") { button ->
+            val config = profileInput.text.toString()
+            button.isEnabled = false
+            vpnStatus.text = "در حال اعتبارسنجی با موتور sing-box..."
+            Thread {
+                val result = SingBoxConfigValidator.validate(this@MainActivity, config)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        button.isEnabled = true
+                        vpnStatus.text = result.safeMessage
+                    }
                 }
-            }
-        })
+            }.start()
+        }
+        addAction(toolsPanel, "اعمال مسیر‌دهی تمام‌ترافیک") {
+            val result = app.dariush.autofix.core.FullTunnelPolicy.apply(profileInput.text.toString())
+            if (result.applied && result.config != null) profileInput.setText(result.config)
+            vpnStatus.text = result.safeMessage
+        }
+        addAction(toolsPanel, "حذف کانفیگ ذخیره‌شده") {
+            try {
+                LocalProfileStore(this@MainActivity).clear()
+                vpnStatus.text = "کانفیگ ذخیره‌شده حذف شد."
+            } catch (_: Exception) { vpnStatus.text = "حذف کانفیگ ناموفق بود." }
+        }
+        page.addView(toolsPanel)
+
+        page.addView(sectionTitle("تست دسترسی یوتیوب از پراکسی"))
+        val proxyPanel = panel()
         val proxyPort = EditText(this).apply {
-            hint = "Local HTTP proxy port (running engine)"
+            hint = "پورت پراکسی محلی، مثلاً 10808"
             inputType = InputType.TYPE_CLASS_NUMBER
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
         }
-        root.addView(proxyPort)
-        root.addView(Button(this).apply {
-            text = "Test YouTube via local proxy"
-            setOnClickListener {
-                val port = proxyPort.text.toString().toIntOrNull()
-                if (port == null || port !in 1..65535) {
-                    vpnStatus.text = "Enter a valid local HTTP proxy port."
-                } else {
-                    val button = this
-                    button.isEnabled = false
-                    vpnStatus.text = "Testing local proxy..."
-                    Thread {
-                        val result = ProxyHttpsProbe.youtube(port)
-                        runOnUiThread {
-                            if (!isFinishing && !isDestroyed) {
-                                button.isEnabled = true
-                                vpnStatus.text = result.message +
-                                    (result.elapsedMs?.let { " ($it ms)" } ?: "") +
-                                    "\\nThis does not verify Android VPN routing."
-                            }
+        proxyPanel.addView(proxyPort)
+        addAction(proxyPanel, "تست اتصال یوتیوب") { button ->
+            val port = proxyPort.text.toString().toIntOrNull()
+            if (port == null || port !in 1..65535) vpnStatus.text = "یک پورت معتبر وارد کنید."
+            else {
+                button.isEnabled = false
+                vpnStatus.text = "در حال تست پراکسی..."
+                Thread {
+                    val result = ProxyHttpsProbe.youtube(port)
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            button.isEnabled = true
+                            vpnStatus.text = result.message +
+                                (result.elapsedMs?.let { " ($it ms)" } ?: "") +
+                                "\nاین تست به‌تنهایی مسیر‌دهی VPN اندروید را تأیید نمی‌کند."
                         }
-                    }.start()
-                }
+                    }
+                }.start()
             }
+        }
+        page.addView(proxyPanel)
+        page.addView(TextView(this).apply {
+            text = "Dariush AutoFix  •  Powered by sing-box\nاطلاعات کانفیگ را در فضای عمومی منتشر نکنید."
+            textSize = 11f
+            gravity = android.view.Gravity.CENTER
+            setTextColor(Color.rgb(116, 130, 148))
+            setPadding(0, dp(22), 0, dp(8))
         })
-        root.addView(TextView(this).apply {
-            text = "Profiles are encrypted on this device. Do not share credentials in public issues."
-            textSize = 12f
-            setPadding(0, 20, 0, 0)
+
+        setContentView(ScrollView(this).apply {
+            isFillViewport = true
+            setBackgroundColor(Color.rgb(15, 20, 28))
+            addView(page)
         })
-        setContentView(ScrollView(this).apply { addView(root) })
+        requestVpnPermissionButton()
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun requestVpnPermissionButton() {
+        // Permission is requested only when the user taps Connect.
     }
 
     private fun requestVpnPermission() {
